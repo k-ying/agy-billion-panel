@@ -1,3 +1,10 @@
+export function resolveDisplayContextTokens(raw) {
+  const best = Number(raw?.contextBest?.tokens || 0);
+  if (Number.isFinite(best) && best > 0) return Math.round(best);
+  const fallback = Number(raw?.contextTokens || 0);
+  return Number.isFinite(fallback) && fallback > 0 ? Math.round(fallback) : 0;
+}
+
 export function mapSession(raw) {
   const id = String(raw?.id || '');
   return {
@@ -6,7 +13,8 @@ export function mapSession(raw) {
     model: String(raw?.model || raw?.lastModel || ''),
     live: Boolean(raw?.live),
     requests: Number(raw?.requests || 0),
-    contextTokens: Number(raw?.contextTokens || 0),
+    contextTokens: resolveDisplayContextTokens(raw),
+    contextTokensKind: String(raw?.contextBest?.kind || raw?.contextTokensSource || ''),
     contextWindow: Number(raw?.contextWindow || 0),
     tokensSaved: Number(raw?.tokensSaved || 0),
     inputTokens: Number(raw?.inputTokens || 0),

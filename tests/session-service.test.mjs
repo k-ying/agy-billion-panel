@@ -1,6 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchBiliOverview, summarizeSessions } from '../sidecars/panel/src/session-service.mjs';
+import {
+  fetchBiliOverview,
+  mapSession,
+  resolveDisplayContextTokens,
+  summarizeSessions,
+} from '../sidecars/panel/src/session-service.mjs';
+
+test('resolveDisplayContextTokens prefers bili contextBest over in-flight upperBound contextTokens', () => {
+  const inFlightRaw = {
+    id: 'conv-inflight',
+    contextTokens: 780000, // bili writes 1-char-per-token est.upperBound during an active turn
+    contextTokensSource: 'estimate',
+    contextBest: { tokens: 185420, kind: 'estimate', calibrated: true },
+    contextWindow: 512000,
+  };
+  assert.equal(resolveDisplayContextTokens(inFlightRaw), 185420);
+  const mapped = mapSession(inFlightRaw);
+  assert.equal(mapped.contextTokens, 185420);
+  assert.equal(mapped.contextTokensKind, 'estimate');
+
+  // Falls back cleanly when contextBest is absent
+  assert.equal(resolveDisplayContextTokens({ contextTokens: 112345 }), 112345);
+});
 
 test('summarizeSessions separates real conversations from pfa-* internal classifications', () => {
   const raw = [

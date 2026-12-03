@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync }
 import { dirname } from 'node:path';
 import { loadSettings, resolvePaths } from './config.mjs';
 import { detectCompanionPlugins, resolveEffectiveInjection } from './plugin-detector.mjs';
+import { resolveDisplayContextTokens } from './session-service.mjs';
 
 export const HOOK_VERSION = 3;
 const LOCK_STALE_MS = 15_000;
@@ -528,6 +529,7 @@ export function startCdpSync({ settingsPath } = {}) {
 
   let cachedPlugins = { at: 0, value: null };
   let previouslyActive = { claudeStudio: false, usageMonitor: false };
+  let lastKnownSessionsMap = {};
 
   const status = {
     active: false,
@@ -595,7 +597,7 @@ export function startCdpSync({ settingsPath } = {}) {
         (previouslyActive.claudeStudio && !effective.claudeStudio) ||
         (previouslyActive.usageMonitor && !effective.usageMonitor);
 
-      let sessionsMap = {};
+      let sessionsMap = lastKnownSessionsMap;
       if (effective.claudeStudio || effective.usageMonitor) {
         try {
           const sessRes = await fetch(`${paths.biliBase}/__bili/sessions`, {
@@ -604,17 +606,32 @@ export function startCdpSync({ settingsPath } = {}) {
           if (sessRes.ok) {
             const parsed = await sessRes.json();
             const list = Array.isArray(parsed?.sessions) ? parsed.sessions : [];
+            const nextMap = {};
             for (const s of list) {
               const id = String(s?.id || '').trim();
               if (!id) continue;
-              sessionsMap[id.toLowerCase()] = {
+              const prevEntry = lastKnownSessionsMap[id.toLowerCase()];
+              const rawBestKind = String(s?.contextBest?.kind || '');
+              let displayTokens = resolveDisplayContextTokens(s);
+              // Guard against unanchored worst-case char-count spikes overwriting a known reading
+              if (
+                rawBestKind === 'upper' &&
+                prevEntry &&
+                prevEntry.contextTokens > 0 &&
+                displayTokens > prevEntry.contextTokens * 2
+              ) {
+                displayTokens = prevEntry.contextTokens;
+              }
+              nextMap[id.toLowerCase()] = {
                 id,
-                contextTokens: Number(s?.contextTokens || 0),
+                contextTokens: displayTokens,
                 contextWindow: Number(s?.contextWindow || 0),
                 tokensSaved: Number(s?.tokensSaved || 0),
                 blocks: Number(s?.blocks || 0),
               };
             }
+            lastKnownSessionsMap = nextMap;
+            sessionsMap = nextMap;
             status.biliOnline = true;
             status.sessionCount = Object.keys(sessionsMap).length;
           } else {
