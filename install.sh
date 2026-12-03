@@ -97,4 +97,4 @@ if [[ -d "${LEGACY_DIR}" ]]; then
 fi
 
 echo ""
-echo "Done! Open Antigravity and toggle 'Billion Context' in the auxiliary sidebar."
+echo "Done! Open Antigravity and toggle 'agy-billion-panel' in the auxiliary sidebar."
