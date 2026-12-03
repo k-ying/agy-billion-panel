@@ -7,6 +7,8 @@ const state = {
   jobTimer: null,
   jobBoxDismissed: false,
   toastTimer: null,
+  cfgDirty: false,
+  cfgHydrated: false,
 };
 
 async function apiPost(url, payload = {}) {
@@ -195,6 +197,95 @@ function renderBiliManager(info) {
   renderJobBox(info.job);
 }
 
+function renderBiliConfig(cfg, { forceSync = false } = {}) {
+  if (!cfg) return;
+
+  const warnBox = document.getElementById('bili-cfg-warnings');
+  const warnings = Array.isArray(cfg.warnings) ? cfg.warnings : [];
+  if (warnings.length > 0) {
+    warnBox.hidden = false;
+    warnBox.innerHTML = warnings
+      .map((w) => `<div class="notice warn">${esc(w.message)}</div>`)
+      .join('');
+  } else {
+    warnBox.hidden = true;
+    warnBox.innerHTML = '';
+  }
+
+  const form = document.getElementById('bili-cfg-form');
+  const editingInside = form && form.contains(document.activeElement);
+  if (forceSync || (!state.cfgDirty && !editingInside) || !state.cfgHydrated) {
+    const c = cfg.compress || {};
+    const ext = cfg.externalSummary || {};
+    document.getElementById('cfg-max-limit').value = String(c.maxContextLimit ?? '60%');
+    document.getElementById('cfg-emergency-limit').value = String(c.emergencyThresholdPercent ?? '85%');
+    document.getElementById('cfg-nudge-growth').value = String(c.nudgeGrowthTokens ?? 50000);
+    document.getElementById('cfg-min-benefit').value = String(c.minPressureBenefitTokens ?? 30000);
+    document.getElementById('cfg-ext-enabled').checked = Boolean(ext.enabled);
+    document.getElementById('cfg-target-timeout').value = String(ext.targetTimeoutMs ?? 120000);
+    document.getElementById('cfg-total-timeout').value = String(ext.totalTimeoutMs ?? 200000);
+    document.getElementById('cfg-ext-output').value = String(ext.outputTokens ?? 32768);
+    document.getElementById('cfg-max-bytes').value = String(ext.maxSummaryBytes ?? 262144);
+    document.getElementById('cfg-ext-fields').classList.toggle('is-dimmed', !ext.enabled);
+    state.cfgHydrated = true;
+    if (forceSync) state.cfgDirty = false;
+  }
+
+  const uncfgWrap = document.getElementById('bili-unconfigured-wrap');
+  const uncfgList = document.getElementById('bili-unconfigured-list');
+  const uncfgModels = Array.isArray(cfg.unconfiguredModels) ? cfg.unconfiguredModels : [];
+  if (uncfgModels.length > 0) {
+    uncfgWrap.hidden = false;
+    uncfgList.innerHTML = uncfgModels
+      .map((m) => `<button type="button" class="chip-add" data-add-model="${esc(m)}">+ ${esc(m)} (512K)</button>`)
+      .join('');
+    uncfgList.querySelectorAll('[data-add-model]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const model = btn.getAttribute('data-add-model');
+        await saveBiliConfigPatch({ addModel: { model, context: 512000 } }, `已将 ${model} 加入 512K 声明`);
+      });
+    });
+  } else {
+    uncfgWrap.hidden = true;
+    uncfgList.innerHTML = '';
+  }
+
+  const chipList = document.getElementById('bili-model-chips');
+  const models = Array.isArray(cfg.antigravityModels) ? cfg.antigravityModels : [];
+  if (models.length === 0) {
+    chipList.innerHTML = '<span class="muted-text">尚未声明任何模型</span>';
+  } else {
+    chipList.innerHTML = models
+      .map(
+        (m) =>
+          `<span class="chip">${esc(m.model)} · ${fmtK(m.context)}<button type="button" data-rm-model="${esc(m.model)}" title="移除该模型声明">×</button></span>`
+      )
+      .join('');
+    chipList.querySelectorAll('[data-rm-model]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const model = btn.getAttribute('data-rm-model');
+        await saveBiliConfigPatch({ removeModel: model }, `已移除 ${model}`);
+      });
+    });
+  }
+}
+
+async function saveBiliConfigPatch(patch, okToast) {
+  try {
+    const res = await apiPost('/api/bili/config/update', patch);
+    if (!res.ok) {
+      showToast(res.error || '更新配置失败');
+      return;
+    }
+    state.cfgDirty = false;
+    if (res.biliConfig) renderBiliConfig(res.biliConfig, { forceSync: true });
+    if (okToast) showToast(okToast);
+    await refresh();
+  } catch (err) {
+    showToast(`保存失败: ${err?.message || 'unknown'}`);
+  }
+}
+
 function renderOverview(data) {
   const pill = document.getElementById('status-pill');
   const list = document.getElementById('session-list');
@@ -212,10 +303,11 @@ function renderOverview(data) {
     document.getElementById('embed-url').textContent = data.proxyUrl;
   }
 
-  // Render Settings companion toggles & bili manager regardless of proxy online state
+  // Render Settings companion toggles, bili manager & config editor regardless of proxy online state
   renderCompanionToggle('cs', plugins.claudeStudio, settings.injectClaudeStudio, '同步右下角圆环与顶栏上下文占用');
   renderCompanionToggle('um', plugins.usageMonitor, settings.injectUsageMonitor, '同步侧栏主代理上下文窗口与顶栏胶囊');
   renderBiliManager(biliInfo);
+  renderBiliConfig(data.biliConfig);
 
   // Sync status summary
   const syncSummary = !sync.cdpPort
@@ -482,6 +574,50 @@ function bindEvents() {
     const res = await apiPost('/api/bili/proxy', { action: 'stop' });
     showToast(res.ok ? '代理已停止' : res.error || '停止失败');
     await refresh();
+  });
+
+  const cfgForm = document.getElementById('bili-cfg-form');
+  cfgForm.addEventListener('input', () => {
+    state.cfgDirty = true;
+  });
+  document.getElementById('cfg-ext-enabled').addEventListener('change', (ev) => {
+    state.cfgDirty = true;
+    document.getElementById('cfg-ext-fields').classList.toggle('is-dimmed', !ev.target.checked);
+  });
+  cfgForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    void saveBiliConfigPatch(
+      {
+        maxContextLimit: document.getElementById('cfg-max-limit').value.trim(),
+        emergencyThresholdPercent: document.getElementById('cfg-emergency-limit').value.trim(),
+        nudgeGrowthTokens: Number(document.getElementById('cfg-nudge-growth').value),
+        minPressureBenefitTokens: Number(document.getElementById('cfg-min-benefit').value),
+        externalSummaryEnabled: document.getElementById('cfg-ext-enabled').checked,
+        targetTimeoutMs: Number(document.getElementById('cfg-target-timeout').value),
+        totalTimeoutMs: Number(document.getElementById('cfg-total-timeout').value),
+        externalOutputTokens: Number(document.getElementById('cfg-ext-output').value),
+        maxSummaryBytes: Number(document.getElementById('cfg-max-bytes').value),
+      },
+      '配置已保存，billion-context 将自动热重载'
+    );
+  });
+
+  document.getElementById('btn-bili-apply-rec').addEventListener('click', () => {
+    void saveBiliConfigPatch(
+      { applyRecommended: true },
+      '已应用推荐防踩坑参数（512K 窗口 + 思考模型输出预算）'
+    );
+  });
+
+  document.getElementById('btn-add-model').addEventListener('click', () => {
+    const input = document.getElementById('cfg-new-model');
+    const model = input.value.trim();
+    if (!model) {
+      showToast('请先输入模型名');
+      return;
+    }
+    input.value = '';
+    void saveBiliConfigPatch({ addModel: { model, context: 512000 } }, `已添加 ${model} (512K)`);
   });
 
   document.getElementById('btn-init-config').addEventListener('click', async () => {

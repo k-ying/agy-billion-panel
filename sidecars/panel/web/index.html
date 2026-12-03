@@ -181,18 +181,92 @@
         </div>
       </div>
 
-      <!-- 3. Config & Diagnostics -->
+      <!-- 3. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
       <div class="card settings-section">
         <div class="section-head">
           <div>
-            <div class="card-title">配置与日志</div>
+            <div class="card-title">Antigravity 压缩配置与防踩坑自检</div>
             <div id="bili-config-path" class="muted-text mono">~/.config/billion-context/antigravity.json</div>
           </div>
         </div>
-        <div class="action-grid">
-          <button id="btn-init-config" type="button">✨ 初始化默认配置</button>
-          <button id="btn-open-config" type="button">⚙️ 打开配置文件</button>
-          <button id="btn-open-log" type="button">📄 查看代理日志</button>
+
+        <div id="bili-cfg-warnings" class="warn-stack" hidden></div>
+
+        <form id="bili-cfg-form" class="cfg-form">
+          <div class="form-grid">
+            <label class="field">
+              <span>高压力线</span>
+              <input id="cfg-max-limit" type="text" placeholder="60%" />
+            </label>
+            <label class="field">
+              <span>紧急触发线</span>
+              <input id="cfg-emergency-limit" type="text" placeholder="85%" />
+            </label>
+            <label class="field">
+              <span>增长触发 (tok)</span>
+              <input id="cfg-nudge-growth" type="number" min="5000" max="500000" step="1000" />
+            </label>
+            <label class="field">
+              <span>最小收益 (tok)</span>
+              <input id="cfg-min-benefit" type="number" min="1000" max="250000" step="1000" />
+            </label>
+          </div>
+
+          <div class="toggle-row compact-toggle">
+            <div class="toggle-meta">
+              <div class="toggle-name">启用外部摘要服务</div>
+              <div class="muted-text">关闭后切回当前主模型自摘要；开启思考模型时建议 outputTokens ≥ 32768</div>
+            </div>
+            <label class="switch" title="切换外部摘要服务">
+              <input id="cfg-ext-enabled" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div id="cfg-ext-fields" class="form-grid">
+            <label class="field">
+              <span>单次超时 (ms)</span>
+              <input id="cfg-target-timeout" type="number" min="5000" max="600000" step="5000" />
+            </label>
+            <label class="field">
+              <span>总超时 (ms)</span>
+              <input id="cfg-total-timeout" type="number" min="5000" max="600000" step="5000" />
+            </label>
+            <label class="field">
+              <span>摘要输出上限 (tok)</span>
+              <input id="cfg-ext-output" type="number" min="1024" max="262144" step="1024" />
+            </label>
+            <label class="field">
+              <span>响应字节上限 (B)</span>
+              <input id="cfg-max-bytes" type="number" min="16384" max="1048576" step="16384" />
+            </label>
+          </div>
+
+          <div class="action-grid">
+            <button id="btn-bili-cfg-save" class="primary" type="submit">💾 保存配置（热生效）</button>
+            <button id="btn-bili-apply-rec" type="button">✨ 一键应用推荐参数</button>
+          </div>
+        </form>
+
+        <div class="sub-block">
+          <div class="sub-label">Antigravity 512K 模型窗口声明</div>
+          <div id="bili-unconfigured-wrap" class="chip-alert" hidden>
+            <div class="muted-text">检测到未声明的活跃模型（点击一键加入 512K）：</div>
+            <div id="bili-unconfigured-list" class="chip-list"></div>
+          </div>
+          <div id="bili-model-chips" class="chip-list"></div>
+          <div class="inline-add">
+            <input id="cfg-new-model" type="text" placeholder="添加模型名，如 gemini-4-neon-xhigh" />
+            <button id="btn-add-model" type="button">+ 512K</button>
+          </div>
+        </div>
+
+        <div class="section-foot">
+          <div class="action-grid">
+            <button id="btn-init-config" type="button">✨ 初始化默认配置</button>
+            <button id="btn-open-config" type="button">⚙️ 打开配置文件</button>
+            <button id="btn-open-log" type="button">📄 查看代理日志</button>
+          </div>
         </div>
       </div>
     </section>

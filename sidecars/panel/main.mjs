@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Response, SidecarApp } from 'sidecar_sdk';
+import { patchBiliConfig, readBiliConfigSummary } from './src/bili-config-service.mjs';
 import { createBiliManager } from './src/bili-manager.mjs';
 import { startCdpSync } from './src/cdp-sync.mjs';
 import { loadSettings, PLUGIN_ID, PLUGIN_VERSION, resolvePaths, saveSettings } from './src/config.mjs';
@@ -65,6 +66,11 @@ app.api('/api/overview', async () => {
     biliManager.getInfo({ checkUpdates: false }),
   ]);
 
+  const biliConfig = readBiliConfigSummary({
+    configPath: paths.biliConfigPath,
+    liveSessions: overview.sessions,
+  });
+
   return {
     ...overview,
     plugin: { id: PLUGIN_ID, version: PLUGIN_VERSION },
@@ -73,6 +79,7 @@ app.api('/api/overview', async () => {
     effectiveInjection,
     sync: cdpSync.getStatus(),
     biliInfo,
+    biliConfig,
   };
 }, 'POST');
 
@@ -145,8 +152,43 @@ app.api('/api/bili/job', async () => ({
 
 app.api('/api/bili/init-config', async () => {
   const result = biliManager.initDefaultConfig({ overwrite: false });
-  const info = await biliManager.getInfo({ checkUpdates: false });
-  return { ...result, info };
+  const settings = loadSettings();
+  const paths = resolvePaths({ settings });
+  const [overview, info] = await Promise.all([
+    fetchBiliOverview(paths.biliBase),
+    biliManager.getInfo({ checkUpdates: false }),
+  ]);
+  const biliConfig = readBiliConfigSummary({
+    configPath: paths.biliConfigPath,
+    liveSessions: overview.sessions,
+  });
+  return { ...result, info, biliConfig };
+}, 'POST');
+
+app.api('/api/bili/config/get', async () => {
+  const settings = loadSettings();
+  const paths = resolvePaths({ settings });
+  const overview = await fetchBiliOverview(paths.biliBase);
+  const biliConfig = readBiliConfigSummary({
+    configPath: paths.biliConfigPath,
+    liveSessions: overview.sessions,
+  });
+  return { ok: true, biliConfig };
+}, 'POST');
+
+app.api('/api/bili/config/update', async (data) => {
+  try {
+    const settings = loadSettings();
+    const paths = resolvePaths({ settings });
+    const overview = await fetchBiliOverview(paths.biliBase);
+    const biliConfig = patchBiliConfig(data, {
+      configPath: paths.biliConfigPath,
+      liveSessions: overview.sessions,
+    });
+    return { ok: true, biliConfig };
+  } catch (err) {
+    return { ok: false, error: err?.message || '更新配置失败' };
+  }
 }, 'POST');
 
 app.api('/api/bili/proxy', async (data) => {
