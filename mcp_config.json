@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "agy-billion-panel-keeper": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/sidecars/panel/mcp-keeper.mjs"
+      ]
+    }
+  }
+}

@@ -1,0 +1,505 @@
+const state = {
+  activeTab: 'overview',
+  proxyUrl: 'http://127.0.0.1:18789/__bili/',
+  embedLoaded: false,
+  lastData: null,
+  jobTimer: null,
+  jobBoxDismissed: false,
+  toastTimer: null,
+};
+
+async function apiPost(url, payload = {}) {
+  if (typeof window.sidecar?.fetch !== 'function') {
+    throw new Error('Antigravity sidecar bridge unavailable');
+  }
+  const res = await window.sidecar.fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return res.json();
+}
+
+function fmtK(n) {
+  const v = Number(n || 0);
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
+  return String(v);
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[c]);
+}
+
+function cleanTitle(raw) {
+  return String(raw || '')
+    .replace(/<\/?USER_REQUEST>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  if (state.toastTimer) clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+function switchTab(tabName) {
+  state.activeTab = tabName;
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === tabName);
+  });
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    panel.classList.toggle('active', panel.id === `view-${tabName}`);
+  });
+
+  if (tabName === 'embed' && !state.embedLoaded) {
+    document.getElementById('bili-frame').src = state.proxyUrl;
+    state.embedLoaded = true;
+  }
+}
+
+function formatPluginSyncLabel(name, pluginInfo, enabled, hooked) {
+  if (!pluginInfo?.installed) return `${name} 未安装`;
+  if (!pluginInfo?.enabled) return `${name} 已禁用`;
+  if (!enabled) return `${name} 已关闭`;
+  return hooked ? `${name} ✓` : `${name} 等待连接`;
+}
+
+function renderCompanionToggle(prefix, pluginInfo, settingEnabled, defaultDesc) {
+  const row = document.getElementById(`row-inject-${prefix}`);
+  const badge = document.getElementById(`badge-${prefix}`);
+  const desc = document.getElementById(`desc-${prefix}`);
+  const input = document.getElementById(`toggle-${prefix}`);
+
+  const installed = Boolean(pluginInfo?.installed);
+  const active = Boolean(pluginInfo?.active);
+
+  if (!installed) {
+    row.classList.add('is-disabled');
+    input.checked = false;
+    input.disabled = true;
+    badge.className = 'badge';
+    badge.textContent = '未安装';
+    desc.textContent = `未检测到 ${pluginInfo?.id || prefix}，默认不注入`;
+    return;
+  }
+
+  if (!active) {
+    row.classList.add('is-disabled');
+    input.checked = false;
+    input.disabled = true;
+    badge.className = 'badge warn';
+    badge.textContent = '已禁用';
+    desc.textContent = `${pluginInfo.id} 已安装但在 Antigravity 中被禁用，默认不注入`;
+    return;
+  }
+
+  row.classList.remove('is-disabled');
+  input.disabled = false;
+  input.checked = Boolean(settingEnabled);
+  badge.className = 'badge ok';
+  badge.textContent = pluginInfo.version ? `已安装 v${pluginInfo.version}` : '已安装';
+  desc.textContent = defaultDesc;
+}
+
+function renderJobBox(job) {
+  const box = document.getElementById('bili-job-box');
+  const statusEl = document.getElementById('bili-job-status');
+  const logsEl = document.getElementById('bili-job-logs');
+
+  if (!job || job.state === 'idle' || (state.jobBoxDismissed && job.state !== 'running')) {
+    box.hidden = true;
+    return;
+  }
+
+  box.hidden = false;
+  const labelMap = {
+    running: '⏳ 正在通过 npm 安装 / 更新 billion-context…',
+    succeeded: '✅ 安装 / 更新完成',
+    failed: `❌ 执行失败：${job.error || '未知错误'}`,
+  };
+  statusEl.textContent = labelMap[job.state] || job.state;
+  logsEl.textContent = Array.isArray(job.logs) ? job.logs.join('\n') : '';
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function renderBiliManager(info) {
+  if (!info) return;
+
+  const installedEl = document.getElementById('bili-installed-ver');
+  const latestEl = document.getElementById('bili-latest-ver');
+  const runningEl = document.getElementById('bili-running-state');
+  const prefixEl = document.getElementById('bili-prefix-val');
+  const configPathEl = document.getElementById('bili-config-path');
+  const restartBanner = document.getElementById('bili-restart-banner');
+
+  const btnInstall = document.getElementById('btn-bili-install');
+  const btnCheck = document.getElementById('btn-bili-check');
+  const btnStart = document.getElementById('btn-proxy-start');
+  const btnRestart = document.getElementById('btn-proxy-restart');
+  const btnStop = document.getElementById('btn-proxy-stop');
+  const btnInitConfig = document.getElementById('btn-init-config');
+
+  installedEl.textContent = info.installed
+    ? `v${info.installedVersion || 'unknown'}`
+    : '未安装';
+
+  if (info.latestVersion) {
+    latestEl.textContent = info.updateAvailable
+      ? `v${info.latestVersion} (有更新)`
+      : `v${info.latestVersion} (最新)`;
+  } else if (info.latestError) {
+    latestEl.textContent = `检查失败 (${info.latestError})`;
+  } else {
+    latestEl.textContent = '未检查';
+  }
+
+  runningEl.textContent = info.running
+    ? `在线 · v${info.runningVersion || '?'} (PID ${info.runningPid || '?'})`
+    : '未运行';
+
+  prefixEl.textContent = info.prefixDir || '~/.local';
+  configPathEl.textContent = info.configPath || '~/.config/billion-context/antigravity.json';
+  restartBanner.hidden = !info.restartRequired;
+
+  const isRunningJob = info.job?.state === 'running';
+  btnInstall.disabled = isRunningJob;
+  btnCheck.disabled = isRunningJob;
+
+  if (isRunningJob) {
+    btnInstall.textContent = '⏳ 正在安装/更新…';
+  } else if (!info.installed) {
+    btnInstall.textContent = '⬇️ 安装 billion-context';
+  } else if (info.updateAvailable && info.latestVersion) {
+    btnInstall.textContent = `⬆️ 更新到 v${info.latestVersion}`;
+  } else {
+    btnInstall.textContent = '⬆️ 更新 / 重装最新';
+  }
+
+  btnStart.disabled = !info.installed || info.running || isRunningJob;
+  btnRestart.disabled = !info.installed || !info.running || isRunningJob;
+  btnStop.disabled = !info.running || isRunningJob;
+  btnInitConfig.textContent = info.hasAntigravityConfig ? '✨ 默认配置已就绪' : '✨ 初始化默认配置';
+  btnInitConfig.disabled = Boolean(info.hasAntigravityConfig);
+
+  renderJobBox(info.job);
+}
+
+function renderOverview(data) {
+  const pill = document.getElementById('status-pill');
+  const list = document.getElementById('session-list');
+  const toggleBtn = document.getElementById('btn-toggle-internal');
+
+  const settings = data.settings || {};
+  const plugins = data.plugins || {};
+  const effective = data.effectiveInjection || {};
+  const sync = data.sync || {};
+  const biliInfo = data.biliInfo || null;
+  const showInternal = Boolean(settings.showInternalSessions);
+
+  if (data.proxyUrl) {
+    state.proxyUrl = data.proxyUrl;
+    document.getElementById('embed-url').textContent = data.proxyUrl;
+  }
+
+  // Render Settings companion toggles & bili manager regardless of proxy online state
+  renderCompanionToggle('cs', plugins.claudeStudio, settings.injectClaudeStudio, '同步右下角圆环与顶栏上下文占用');
+  renderCompanionToggle('um', plugins.usageMonitor, settings.injectUsageMonitor, '同步侧栏主代理上下文窗口与顶栏胶囊');
+  renderBiliManager(biliInfo);
+
+  // Sync status summary
+  const syncSummary = !sync.cdpPort
+    ? '未检测到 CDP 端口（请通过 Antigravity (CDP).app 启动）'
+    : `CDP :${sync.cdpPort} · ${formatPluginSyncLabel('Claude Studio', plugins.claudeStudio, effective.claudeStudio, sync.claudeStudioHooked)} · ${formatPluginSyncLabel('Usage Monitor', plugins.usageMonitor, effective.usageMonitor, sync.usageMonitorHooked)}`;
+  document.getElementById('sync-sub').textContent = syncSummary;
+  document.getElementById('settings-cdp-status').textContent = syncSummary;
+
+  if (!data.online) {
+    if (biliInfo && !biliInfo.installed) {
+      pill.className = 'pill warn';
+      pill.innerHTML = '<span class="dot"></span><span>未安装 bili</span>';
+      list.innerHTML = '<div class="empty">尚未检测到 <code>billion-context</code>，请切换到「⚙️ 设置」一键安装。</div>';
+    } else {
+      pill.className = 'pill err';
+      pill.innerHTML = '<span class="dot"></span><span>代理离线</span>';
+      list.innerHTML = `<div class="empty">无法连接 <code>${esc(data.proxyUrl)}</code>（${esc(data.error || '离线')}）。可在「⚙️ 设置」中启动代理。</div>`;
+    }
+    document.getElementById('kpi-port').textContent = `${settings.biliPort || 18789} (未连接)`;
+    toggleBtn.hidden = true;
+    return;
+  }
+
+  const st = data.status || {};
+  pill.className = 'pill ok';
+  pill.innerHTML = `<span class="dot"></span><span>v${esc(st.version || '?')} · 在线</span>`;
+
+  const sessions = Array.isArray(data.sessions) ? data.sessions : [];
+  const stats = data.stats || {};
+  const realCount = typeof stats.realCount === 'number' ? stats.realCount : sessions.filter((s) => !s.isInternal).length;
+  const internalCount = typeof stats.internalCount === 'number' ? stats.internalCount : sessions.filter((s) => s.isInternal).length;
+  const totalBlocks = typeof stats.totalBlocks === 'number' ? stats.totalBlocks : 0;
+  const totalSaved = typeof stats.totalSaved === 'number' ? stats.totalSaved : 0;
+  const avgCache = typeof stats.avgCachePct === 'number' ? `${stats.avgCachePct}%` : '—';
+
+  document.getElementById('kpi-sessions').textContent =
+    internalCount > 0 ? `${realCount} 对话 · ${internalCount} 后台` : String(realCount);
+  document.getElementById('kpi-saved').textContent = `${totalBlocks} 块 · ${fmtK(totalSaved)}`;
+  document.getElementById('kpi-cache').textContent = avgCache;
+  document.getElementById('kpi-port').textContent = `${settings.biliPort || 18789} · ${st.storageMode || 'sqlite'}`;
+  document.getElementById('last-updated').textContent = new Date().toLocaleTimeString();
+
+  if (internalCount > 0) {
+    toggleBtn.hidden = false;
+    toggleBtn.classList.toggle('on', showInternal);
+    toggleBtn.textContent = showInternal ? `隐藏后台判定 (${internalCount})` : `显示后台判定 (${internalCount})`;
+  } else {
+    toggleBtn.hidden = true;
+  }
+
+  const visibleSessions = showInternal ? sessions : sessions.filter((s) => !s.isInternal);
+  if (visibleSessions.length === 0) {
+    list.innerHTML = internalCount > 0
+      ? '<div class="empty">暂无正式对话记录（后台判定已隐藏，可点击右上角查看）。</div>'
+      : '<div class="empty">暂无会话记录，发送一条消息后会自动出现。</div>';
+    return;
+  }
+
+  list.innerHTML = visibleSessions
+    .map((s) => {
+      const win = s.contextWindow || 1048576;
+      const pct = Math.min(100, Math.round(((s.contextTokens || 0) / win) * 1000) / 10);
+      const cacheText = typeof s.cacheHitPct === 'number' ? `缓存 ${s.cacheHitPct}%` : '缓存 —';
+      const prefix = s.isInternal ? '后台判定 · ' : '';
+      return `
+        <div class="session${s.isInternal ? ' internal' : ''}">
+          <div class="session-top">
+            <div class="session-title">${esc(prefix + (cleanTitle(s.title) || s.id))}</div>
+            <button type="button" data-open-session="${esc(s.id)}">打开</button>
+          </div>
+          <div class="session-meta">
+            <span>${esc(s.model || 'unknown')}</span>
+            <span>上下文 ${fmtK(s.contextTokens)} / ${fmtK(win)} (${pct}%)</span>
+            <span>${cacheText}</span>
+            <span>轮次 ${s.requests}</span>
+            <span>压缩块 ${s.blocks}</span>
+          </div>
+          <div class="bar"><span style="width:${pct}%"></span></div>
+        </div>
+      `;
+    })
+    .join('');
+
+  list.querySelectorAll('[data-open-session]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const sid = btn.getAttribute('data-open-session') || '';
+      const res = await apiPost('/api/open-web', { sessionId: sid });
+      if (!res.ok) showToast(`打开失败: ${res.error || 'unknown'}`);
+    });
+  });
+}
+
+function startJobPolling() {
+  if (state.jobTimer) return;
+  state.jobTimer = setInterval(async () => {
+    try {
+      const res = await apiPost('/api/bili/job');
+      const job = res?.job;
+      renderJobBox(job);
+      if (!job || job.state !== 'running') {
+        clearInterval(state.jobTimer);
+        state.jobTimer = null;
+        if (job?.state === 'succeeded') {
+          showToast('billion-context 安装/更新完成');
+        } else if (job?.state === 'failed') {
+          showToast(`安装/更新失败: ${job.error || 'unknown'}`);
+        }
+        await refresh();
+      }
+    } catch {
+      clearInterval(state.jobTimer);
+      state.jobTimer = null;
+    }
+  }, 800);
+}
+
+async function refresh() {
+  const pill = document.getElementById('status-pill');
+  const list = document.getElementById('session-list');
+  try {
+    const data = await apiPost('/api/overview');
+    state.lastData = data;
+    renderOverview(data);
+    if (data?.biliInfo?.job?.state === 'running') {
+      startJobPolling();
+    }
+  } catch (err) {
+    pill.className = 'pill err';
+    pill.innerHTML = '<span class="dot"></span><span>读取失败</span>';
+    list.innerHTML = `<div class="empty">${esc(err?.message || '未知错误')}</div>`;
+  }
+}
+
+async function updateSetting(patch, toastText) {
+  try {
+    const res = await apiPost('/api/settings/update', patch);
+    if (!res.ok) {
+      showToast(res.error || '保存设置失败');
+      return;
+    }
+    if (toastText) showToast(toastText);
+    await refresh();
+  } catch (err) {
+    showToast(`保存失败: ${err?.message || 'unknown'}`);
+  }
+}
+
+function bindEvents() {
+  document.querySelectorAll('.tab').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  document.getElementById('btn-refresh').addEventListener('click', () => void refresh());
+  document.getElementById('btn-jump-settings').addEventListener('click', () => switchTab('settings'));
+
+  const openWebHandler = async () => {
+    const res = await apiPost('/api/open-web', {});
+    if (!res.ok) showToast(`打开浏览器失败: ${res.error || 'unknown'}`);
+  };
+  document.getElementById('btn-open-web').addEventListener('click', openWebHandler);
+  document.getElementById('btn-embed-external').addEventListener('click', openWebHandler);
+  document.getElementById('btn-embed-reload').addEventListener('click', () => {
+    const frame = document.getElementById('bili-frame');
+    frame.src = state.proxyUrl;
+    state.embedLoaded = true;
+  });
+
+  const syncHandler = async () => {
+    const res = await apiPost('/api/sync-now', {});
+    showToast(res.ok ? '已触发同步' : '同步失败');
+    await refresh();
+  };
+  document.getElementById('btn-sync-now').addEventListener('click', syncHandler);
+  document.getElementById('btn-settings-sync').addEventListener('click', syncHandler);
+
+  document.getElementById('btn-toggle-internal').addEventListener('click', () => {
+    const cur = Boolean(state.lastData?.settings?.showInternalSessions);
+    void updateSetting({ showInternalSessions: !cur });
+  });
+
+  document.getElementById('toggle-cs').addEventListener('change', (ev) => {
+    const checked = Boolean(ev.target.checked);
+    void updateSetting(
+      { injectClaudeStudio: checked },
+      checked ? '已开启 Claude Studio 真实上下文注入' : '已关闭 Claude Studio 注入并还原'
+    );
+  });
+
+  document.getElementById('toggle-um').addEventListener('change', (ev) => {
+    const checked = Boolean(ev.target.checked);
+    void updateSetting(
+      { injectUsageMonitor: checked },
+      checked ? '已开启 Usage Monitor 真实上下文注入' : '已关闭 Usage Monitor 注入并还原'
+    );
+  });
+
+  document.getElementById('btn-bili-check').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-bili-check');
+    btn.disabled = true;
+    btn.textContent = '⏳ 检查中…';
+    try {
+      const res = await apiPost('/api/bili/info', { checkUpdates: true });
+      if (res.ok && res.info) {
+        if (state.lastData) state.lastData.biliInfo = res.info;
+        renderBiliManager(res.info);
+        if (res.info.latestError) {
+          showToast(`检查更新失败: ${res.info.latestError}`);
+        } else if (res.info.updateAvailable) {
+          showToast(`发现新版本 v${res.info.latestVersion}`);
+        } else if (res.info.latestVersion) {
+          showToast(`当前已是最新版本 v${res.info.latestVersion}`);
+        }
+      }
+    } catch (err) {
+      showToast(`检查更新失败: ${err?.message || 'unknown'}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🔍 检查更新';
+    }
+  });
+
+  document.getElementById('btn-bili-install').addEventListener('click', async () => {
+    const info = state.lastData?.biliInfo;
+    const action = info?.installed ? 'update' : 'install';
+    state.jobBoxDismissed = false;
+    try {
+      const res = await apiPost('/api/bili/install', { action, version: 'latest' });
+      if (!res.ok) {
+        showToast(res.error || '启动安装任务失败');
+        return;
+      }
+      renderJobBox(res.job);
+      startJobPolling();
+      showToast(action === 'update' ? '开始更新 billion-context…' : '开始安装 billion-context…');
+    } catch (err) {
+      showToast(`启动失败: ${err?.message || 'unknown'}`);
+    }
+  });
+
+  document.getElementById('btn-hide-job').addEventListener('click', () => {
+    state.jobBoxDismissed = true;
+    document.getElementById('bili-job-box').hidden = true;
+  });
+
+  document.getElementById('btn-proxy-start').addEventListener('click', async () => {
+    showToast('正在启动代理…');
+    const res = await apiPost('/api/bili/proxy', { action: 'start' });
+    showToast(res.ok ? '代理已启动' : res.error || '启动失败');
+    await refresh();
+  });
+
+  document.getElementById('btn-proxy-restart').addEventListener('click', async () => {
+    showToast('正在重启代理…');
+    const res = await apiPost('/api/bili/proxy', { action: 'restart', force: false });
+    if (!res.ok && res.busy) {
+      showToast(res.error);
+      return;
+    }
+    showToast(res.ok ? '代理已重启' : res.error || '重启失败');
+    await refresh();
+  });
+
+  document.getElementById('btn-proxy-stop').addEventListener('click', async () => {
+    const res = await apiPost('/api/bili/proxy', { action: 'stop' });
+    showToast(res.ok ? '代理已停止' : res.error || '停止失败');
+    await refresh();
+  });
+
+  document.getElementById('btn-init-config').addEventListener('click', async () => {
+    const res = await apiPost('/api/bili/init-config', {});
+    showToast(res.message || (res.ok ? '配置已就绪' : '初始化失败'));
+    await refresh();
+  });
+
+  document.getElementById('btn-open-config').addEventListener('click', async () => {
+    const res = await apiPost('/api/open-file', { kind: 'config' });
+    if (!res.ok) showToast(res.error || '未找到配置文件');
+  });
+
+  document.getElementById('btn-open-log').addEventListener('click', async () => {
+    const res = await apiPost('/api/open-file', { kind: 'log' });
+    if (!res.ok) showToast(res.error || '未找到日志文件');
+  });
+}
+
+bindEvents();
+void refresh();
+setInterval(() => void refresh(), 5000);

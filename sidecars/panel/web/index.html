@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Billion Context</title>
+  <script src="/preload.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="title-wrap">
+        <span class="title">Billion Context</span>
+        <span id="status-pill" class="pill err">
+          <span class="dot"></span>
+          <span>检测中…</span>
+        </span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-web" type="button" title="在系统浏览器打开 Web 控制台">🌐</button>
+        <button id="btn-refresh" type="button" title="刷新状态">↻ 刷新</button>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="视图切换">
+      <button id="tab-overview" class="tab active" type="button" data-tab="overview">📊 概览</button>
+      <button id="tab-embed" class="tab" type="button" data-tab="embed">🖥 控制台</button>
+      <button id="tab-settings" class="tab" type="button" data-tab="settings">⚙️ 设置</button>
+    </nav>
+
+    <!-- Tab 1: Overview -->
+    <main id="view-overview" class="content tab-panel active">
+      <section class="kpis">
+        <div class="kpi">
+          <div class="kpi-label">会话数</div>
+          <div id="kpi-sessions" class="kpi-val">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">总压缩块 / 节省</div>
+          <div id="kpi-saved" class="kpi-val">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">平均缓存命中率</div>
+          <div id="kpi-cache" class="kpi-val">—</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">监听端口 / 存储</div>
+          <div id="kpi-port" class="kpi-val">—</div>
+        </div>
+      </section>
+
+      <section class="card sync-card">
+        <div class="sync-info">
+          <div class="card-title">插件上下文同步 (免改源码)</div>
+          <div id="sync-sub" class="muted-text">正在检测 Antigravity CDP…</div>
+        </div>
+        <div class="btn-group">
+          <button id="btn-sync-now" type="button" title="立即执行一次 CDP 同步">⚡ 同步</button>
+          <button id="btn-jump-settings" type="button" title="前往注入与安装设置">⚙️</button>
+        </div>
+      </section>
+
+      <div class="sec-title">
+        <span>最近会话</span>
+        <div class="sec-right">
+          <button id="btn-toggle-internal" class="mini-toggle" type="button" hidden></button>
+          <span id="last-updated"></span>
+        </div>
+      </div>
+      <div id="session-list" class="session-list">
+        <div class="empty">正在读取 billion-context 代理状态…</div>
+      </div>
+    </main>
+
+    <!-- Tab 2: Embedded Web Console -->
+    <section id="view-embed" class="iframe-wrap tab-panel">
+      <div class="embed-bar">
+        <span id="embed-url" class="muted-text mono">http://127.0.0.1:18789/__bili/</span>
+        <div class="btn-group">
+          <button id="btn-embed-reload" type="button">↻ 重载</button>
+          <button id="btn-embed-external" type="button">🌐 浏览器打开</button>
+        </div>
+      </div>
+      <iframe id="bili-frame" title="Billion Context Web Console"></iframe>
+    </section>
+
+    <!-- Tab 3: Settings & Management -->
+    <section id="view-settings" class="content tab-panel">
+      <!-- 1. Companion Plugin Injection Settings -->
+      <div class="card settings-section">
+        <div class="section-head">
+          <div>
+            <div class="card-title">插件压缩真实值注入 (CDP)</div>
+            <div class="muted-text">运行时将 billion-context 压缩后的真实上下文同步至对应插件，不改动任何第三方源码；未安装或未启用的插件默认不注入。</div>
+          </div>
+        </div>
+
+        <div class="toggle-list">
+          <div id="row-inject-cs" class="toggle-row">
+            <div class="toggle-meta">
+              <div class="toggle-title-line">
+                <span class="toggle-name">Claude Studio</span>
+                <span id="badge-cs" class="badge">检测中</span>
+              </div>
+              <div id="desc-cs" class="muted-text">同步右下角圆环与顶栏上下文占用</div>
+            </div>
+            <label class="switch" title="开关 Claude Studio 真实上下文注入">
+              <input id="toggle-cs" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div id="row-inject-um" class="toggle-row">
+            <div class="toggle-meta">
+              <div class="toggle-title-line">
+                <span class="toggle-name">Usage Monitor</span>
+                <span id="badge-um" class="badge">检测中</span>
+              </div>
+              <div id="desc-um" class="muted-text">同步侧栏主代理上下文窗口与顶栏胶囊</div>
+            </div>
+            <label class="switch" title="开关 Usage Monitor 真实上下文注入">
+              <input id="toggle-um" type="checkbox" />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-foot">
+          <span id="settings-cdp-status" class="muted-text">CDP 状态：检测中…</span>
+          <button id="btn-settings-sync" type="button">⚡ 立即同步</button>
+        </div>
+      </div>
+
+      <!-- 2. Billion Context Core Installer / Updater & Proxy Control -->
+      <div class="card settings-section">
+        <div class="section-head">
+          <div>
+            <div class="card-title">Billion Context 本体安装与更新</div>
+            <div class="muted-text">通过 npm 安装或升级 <code>billion-context</code> CLI，并管理 Antigravity 隔离代理实例。</div>
+          </div>
+        </div>
+
+        <div class="kv-list">
+          <div class="kv-row">
+            <span class="kv-key">本地已安装</span>
+            <span id="bili-installed-ver" class="kv-val mono">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">npm 最新版本</span>
+            <span id="bili-latest-ver" class="kv-val mono">未检查</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">代理运行状态</span>
+            <span id="bili-running-state" class="kv-val mono">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">安装前缀</span>
+            <span id="bili-prefix-val" class="kv-val mono">~/.local</span>
+          </div>
+        </div>
+
+        <div id="bili-restart-banner" class="notice warn" hidden>
+          <span>本地已安装版本与当前运行中的代理版本不一致，重启代理后生效。</span>
+        </div>
+
+        <div class="action-grid">
+          <button id="btn-bili-check" type="button">🔍 检查更新</button>
+          <button id="btn-bili-install" class="primary" type="button">⬇️ 安装 / 更新</button>
+          <button id="btn-proxy-start" type="button">▶ 启动代理</button>
+          <button id="btn-proxy-restart" type="button">🔄 重启代理</button>
+          <button id="btn-proxy-stop" type="button">⏹ 停止代理</button>
+        </div>
+
+        <div id="bili-job-box" class="job-box" hidden>
+          <div class="job-head">
+            <span id="bili-job-status" class="card-title">任务状态</span>
+            <button id="btn-hide-job" type="button" class="mini-toggle">收起</button>
+          </div>
+          <pre id="bili-job-logs" class="job-logs"></pre>
+        </div>
+      </div>
+
+      <!-- 3. Config & Diagnostics -->
+      <div class="card settings-section">
+        <div class="section-head">
+          <div>
+            <div class="card-title">配置与日志</div>
+            <div id="bili-config-path" class="muted-text mono">~/.config/billion-context/antigravity.json</div>
+          </div>
+        </div>
+        <div class="action-grid">
+          <button id="btn-init-config" type="button">✨ 初始化默认配置</button>
+          <button id="btn-open-config" type="button">⚙️ 打开配置文件</button>
+          <button id="btn-open-log" type="button">📄 查看代理日志</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

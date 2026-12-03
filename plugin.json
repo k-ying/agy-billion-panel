@@ -1,0 +1,12 @@
+{
+  "name": "agy-billion-panel",
+  "displayName": "Billion Context",
+  "version": "1.2.0",
+  "description": "Antigravity sidecar panel for billion-context (bili) with built-in npm installer/updater, isolated proxy controls, and optional zero-patch CDP context sync for Claude Studio and Usage Monitor.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Check billion-context proxy status, compression blocks, and token savings",
+    "Check whether a newer version of billion-context is available on npm",
+    "Explain how zero-patch CDP sync aligns context percentages across plugins"
+  ]
+}

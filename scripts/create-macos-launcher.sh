@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Creates ~/Applications/Antigravity (CDP).app on macOS:
+# - Starts an isolated billion-context proxy on demand (127.0.0.1:18789)
+# - Launches Antigravity with CLOUD_CODE_URL + --remote-debugging-port=0
+# - Automatically stops the isolated proxy after Antigravity exits
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "This helper script is intended for macOS only." >&2
+  exit 1
+fi
+
+APP_NAME="${AGY_LAUNCHER_NAME:-Antigravity (CDP).app}"
+TARGET_APP="${AGY_APP_PATH:-/Applications/Antigravity.app}"
+OUT_APP="${HOME}/Applications/${APP_NAME}"
+BILI_HOST="${BILI_HOST:-127.0.0.1}"
+BILI_PORT="${BILI_PORT:-18789}"
+BILI_PREFIX="${BILI_PREFIX:-${HOME}/.local}"
+
+if [[ ! -d "${TARGET_APP}" ]]; then
+  echo "Antigravity app not found at: ${TARGET_APP}" >&2
+  exit 1
+fi
+
+NODE_BIN="$(command -v node || echo "${BILI_PREFIX}/bin/node")"
+BILI_BIN="${BILI_PREFIX}/bin/bili"
+
+mkdir -p "${OUT_APP}/Contents/MacOS" "${OUT_APP}/Contents/Resources"
+
+cat > "${OUT_APP}/Contents/MacOS/launcher" <<EOF
+#!/bin/sh
+BILI_HOST="${BILI_HOST}"
+BILI_PORT="${BILI_PORT}"
+BILI_URL="http://\${BILI_HOST}:\${BILI_PORT}"
+BILI_BIN="${BILI_BIN}"
+NODE_BIN="${NODE_BIN}"
+BILI_CONFIG="\${HOME}/.config/billion-context/antigravity.json"
+BILI_SESSIONS="\${HOME}/.local/share/billion-context-antigravity"
+BILI_STATE="\${HOME}/.local/state/billion-context-antigravity"
+BILI_LOG="\${BILI_STATE}/bili.log"
+BILI_PID_FILE="\${BILI_STATE}/bili.pid"
+WATCHER_PID_FILE="\${BILI_STATE}/watcher.pid"
+
+/bin/mkdir -p "\$BILI_SESSIONS" "\$BILI_STATE"
+
+if [ -x "\$BILI_BIN" ] || [ -f "\$BILI_BIN" ]; then
+  if ! /usr/bin/curl -fsS --max-time 1 "\$BILI_URL/__bili/health" >/dev/null 2>&1; then
+    PATH="${BILI_PREFIX}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" \\
+    BILI_CONFIG_FILE="\$BILI_CONFIG" \\
+    BILI_SESSIONS_DIR="\$BILI_SESSIONS" \\
+    ACP_LOG_FILE="\$BILI_LOG" \\
+    /usr/bin/nohup "\$NODE_BIN" "\$BILI_BIN" start --host "\$BILI_HOST" --port "\$BILI_PORT" </dev/null >>"\$BILI_STATE/stdout.log" 2>&1 &
+    echo \$! > "\$BILI_PID_FILE"
+
+    i=0
+    while [ \$i -lt 30 ]; do
+      if /usr/bin/curl -fsS --max-time 1 "\$BILI_URL/__bili/health" >/dev/null 2>&1; then
+        break
+      fi
+      /bin/sleep 0.1
+      i=\$((i + 1))
+    done
+  fi
+fi
+
+if /usr/bin/curl -fsS --max-time 1 "\$BILI_URL/__bili/health" >/dev/null 2>&1; then
+  /usr/bin/open --env "CLOUD_CODE_URL=\$BILI_URL/bili/https://daily-cloudcode-pa.googleapis.com" -a '${TARGET_APP}' --args --remote-debugging-port=0 "\$@"
+else
+  /usr/bin/open -a '${TARGET_APP}' --args --remote-debugging-port=0 "\$@"
+  exit 0
+fi
+
+NEED_WATCHER=1
+if [ -f "\$WATCHER_PID_FILE" ]; then
+  OLD_WPID=\$(/bin/cat "\$WATCHER_PID_FILE" 2>/dev/null)
+  if [ -n "\$OLD_WPID" ] && /bin/kill -0 "\$OLD_WPID" 2>/dev/null; then
+    NEED_WATCHER=0
+  fi
+fi
+
+if [ "\$NEED_WATCHER" -eq 1 ]; then
+  /usr/bin/nohup /bin/sh -c '
+    BILI_PID_FILE="\$1"
+    WATCHER_PID_FILE="\$2"
+    TARGET_BIN="\$3"
+    echo \$\$ > "\$WATCHER_PID_FILE"
+    agy_alive() {
+      /bin/ps -Ao pid=,args= | /usr/bin/awk -v target="\$TARGET_BIN" '\''index(\$0, target) > 0 && index(\$0, "awk") == 0 {found=1} END {exit !found}'\''
+    }
+    i=0
+    while [ \$i -lt 30 ]; do
+      if agy_alive; then
+        break
+      fi
+      /bin/sleep 0.5
+      i=\$((i + 1))
+    done
+    while agy_alive; do
+      /bin/sleep 3
+    done
+    BPID=""
+    if [ -f "\$BILI_PID_FILE" ]; then
+      BPID=\$(/bin/cat "\$BILI_PID_FILE" 2>/dev/null)
+    fi
+    if [ -n "\$BPID" ] && /bin/kill -0 "\$BPID" 2>/dev/null; then
+      /bin/kill -TERM "\$BPID" 2>/dev/null || true
+      j=0
+      while [ \$j -lt 20 ]; do
+        if ! /bin/kill -0 "\$BPID" 2>/dev/null; then
+          break
+        fi
+        /bin/sleep 0.1
+        j=\$((j + 1))
+      done
+      if /bin/kill -0 "\$BPID" 2>/dev/null; then
+        /bin/kill -KILL "\$BPID" 2>/dev/null || true
+      fi
+    fi
+    /bin/rm -f "\$BILI_PID_FILE" "\$WATCHER_PID_FILE"
+  ' _ "\$BILI_PID_FILE" "\$WATCHER_PID_FILE" "${TARGET_APP}/Contents/MacOS/Antigravity" </dev/null >/dev/null 2>&1 &
+fi
+EOF
+
+chmod +x "${OUT_APP}/Contents/MacOS/launcher"
+
+if [[ -f "${TARGET_APP}/Contents/Resources/icon.icns" ]]; then
+  cp "${TARGET_APP}/Contents/Resources/icon.icns" "${OUT_APP}/Contents/Resources/launcher.icns"
+fi
+
+cat > "${OUT_APP}/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleExecutable</key>
+  <string>launcher</string>
+  <key>CFBundleIconFile</key>
+  <string>launcher.icns</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.agy-billion-panel.antigravity-cdp-launcher</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>Antigravity (CDP)</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.2.0</string>
+  <key>LSUIElement</key>
+  <true/>
+</dict>
+</plist>
+EOF
+
+plutil -lint "${OUT_APP}/Contents/Info.plist" >/dev/null
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${OUT_APP}" >/dev/null 2>&1 || true
+
+echo "Created macOS launcher: ${OUT_APP}"

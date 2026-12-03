@@ -1,0 +1,216 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Response, SidecarApp } from 'sidecar_sdk';
+import { createBiliManager } from './src/bili-manager.mjs';
+import { startCdpSync } from './src/cdp-sync.mjs';
+import { loadSettings, PLUGIN_ID, PLUGIN_VERSION, resolvePaths, saveSettings } from './src/config.mjs';
+import { detectCompanionPlugins, resolveEffectiveInjection } from './src/plugin-detector.mjs';
+import { fetchBiliOverview } from './src/session-service.mjs';
+
+const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = join(PANEL_DIR, 'web');
+
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+  'Referrer-Policy': 'no-referrer',
+};
+
+function openExternalTarget(target, { reveal = false } = {}) {
+  return new Promise((resolveOpen) => {
+    let cmd = '/usr/bin/open';
+    let args = reveal ? ['-R', target] : [target];
+
+    if (process.platform === 'linux') {
+      cmd = 'xdg-open';
+      args = [reveal ? dirname(target) : target];
+    } else if (process.platform === 'win32') {
+      cmd = 'cmd.exe';
+      args = reveal ? ['/c', 'explorer', `/select,${target}`] : ['/c', 'start', '', target];
+    }
+
+    execFile(cmd, args, { timeout: 5000 }, (err) => {
+      resolveOpen(err ? { ok: false, error: err.message } : { ok: true });
+    });
+  });
+}
+
+function serveWebAsset(filename, contentType) {
+  const fullPath = join(WEB_DIR, filename);
+  const content = readFileSync(fullPath, 'utf8');
+  return new Response(content, {
+    status: 200,
+    contentType,
+    headers: NO_STORE_HEADERS,
+  });
+}
+
+const app = new SidecarApp();
+const cdpSync = startCdpSync();
+const biliManager = createBiliManager({ getSettings: () => loadSettings() });
+
+app.page('/', () => serveWebAsset('index.html', 'text/html; charset=utf-8'));
+app.page('/styles.css', () => serveWebAsset('styles.css', 'text/css; charset=utf-8'));
+app.page('/app.js', () => serveWebAsset('app.js', 'application/javascript; charset=utf-8'));
+
+app.api('/api/overview', async () => {
+  const settings = loadSettings();
+  const paths = resolvePaths({ settings });
+  const plugins = detectCompanionPlugins();
+  const effectiveInjection = resolveEffectiveInjection(settings, plugins);
+
+  const [overview, biliInfo] = await Promise.all([
+    fetchBiliOverview(paths.biliBase),
+    biliManager.getInfo({ checkUpdates: false }),
+  ]);
+
+  return {
+    ...overview,
+    plugin: { id: PLUGIN_ID, version: PLUGIN_VERSION },
+    settings,
+    plugins,
+    effectiveInjection,
+    sync: cdpSync.getStatus(),
+    biliInfo,
+  };
+}, 'POST');
+
+app.api('/api/sync-now', async () => {
+  await cdpSync.triggerNow();
+  const settings = loadSettings();
+  const plugins = detectCompanionPlugins();
+  return {
+    ok: true,
+    sync: cdpSync.getStatus(),
+    plugins,
+    effectiveInjection: resolveEffectiveInjection(settings, plugins),
+  };
+}, 'POST');
+
+app.api('/api/settings/get', async () => {
+  const settings = loadSettings();
+  const plugins = detectCompanionPlugins();
+  return {
+    ok: true,
+    settings,
+    plugins,
+    effectiveInjection: resolveEffectiveInjection(settings, plugins),
+    sync: cdpSync.getStatus(),
+  };
+}, 'POST');
+
+app.api('/api/settings/update', async (data) => {
+  const patch = {};
+  if (typeof data?.injectClaudeStudio === 'boolean') patch.injectClaudeStudio = data.injectClaudeStudio;
+  if (typeof data?.injectUsageMonitor === 'boolean') patch.injectUsageMonitor = data.injectUsageMonitor;
+  if (typeof data?.showInternalSessions === 'boolean') patch.showInternalSessions = data.showInternalSessions;
+  if (typeof data?.biliHost === 'string') patch.biliHost = data.biliHost;
+  if (data?.biliPort !== undefined) patch.biliPort = Number(data.biliPort);
+  if (typeof data?.biliPrefix === 'string') patch.biliPrefix = data.biliPrefix;
+
+  const settings = saveSettings(patch);
+  const plugins = detectCompanionPlugins();
+  await cdpSync.triggerNow();
+
+  return {
+    ok: true,
+    settings,
+    plugins,
+    effectiveInjection: resolveEffectiveInjection(settings, plugins),
+    sync: cdpSync.getStatus(),
+  };
+}, 'POST');
+
+app.api('/api/bili/info', async (data) => {
+  const info = await biliManager.getInfo({ checkUpdates: Boolean(data?.checkUpdates) });
+  return { ok: true, info };
+}, 'POST');
+
+app.api('/api/bili/install', async (data) => {
+  try {
+    return biliManager.startInstallOrUpdate({
+      version: data?.version || 'latest',
+      action: data?.action === 'update' ? 'update' : 'install',
+    });
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Invalid install request', job: biliManager.getJob() };
+  }
+}, 'POST');
+
+app.api('/api/bili/job', async () => ({
+  ok: true,
+  job: biliManager.getJob(),
+}), 'POST');
+
+app.api('/api/bili/init-config', async () => {
+  const result = biliManager.initDefaultConfig({ overwrite: false });
+  const info = await biliManager.getInfo({ checkUpdates: false });
+  return { ...result, info };
+}, 'POST');
+
+app.api('/api/bili/proxy', async (data) => {
+  const action = String(data?.action || '').trim();
+  let result;
+  if (action === 'start') {
+    result = await biliManager.startProxy();
+  } else if (action === 'stop') {
+    result = await biliManager.stopProxy();
+  } else if (action === 'restart') {
+    result = await biliManager.restartProxy({ force: Boolean(data?.force) });
+  } else {
+    return { ok: false, error: `Unknown proxy action: ${action}` };
+  }
+  const info = await biliManager.getInfo({ checkUpdates: false });
+  return { ...result, info };
+}, 'POST');
+
+app.api('/api/open-web', async (data) => {
+  const settings = loadSettings();
+  const paths = resolvePaths({ settings });
+  const rawId = typeof data?.sessionId === 'string' ? data.sessionId.trim() : '';
+  let targetUrl = `${paths.biliBase}/__bili/`;
+  if (rawId && /^[A-Za-z0-9._-]+$/.test(rawId)) {
+    targetUrl = `${paths.biliBase}/__bili/?session=${encodeURIComponent(rawId)}`;
+  }
+  return openExternalTarget(targetUrl);
+}, 'POST');
+
+app.api('/api/open-file', async (data) => {
+  const kind = String(data?.kind || '');
+  const settings = loadSettings();
+  const paths = resolvePaths({ settings });
+
+  if (kind === 'config') {
+    const cfg = existsSync(paths.biliConfigPath) ? paths.biliConfigPath : paths.biliLegacyConfigPath;
+    if (!existsSync(cfg)) {
+      return { ok: false, error: '未找到配置文件，可先在「设置」中初始化默认配置。' };
+    }
+    return openExternalTarget(cfg);
+  }
+  if (kind === 'log') {
+    if (!existsSync(paths.biliLogPath)) {
+      return { ok: false, error: '未找到日志文件（代理尚未产生日志）。' };
+    }
+    return openExternalTarget(paths.biliLogPath, { reveal: true });
+  }
+  return { ok: false, error: 'Unknown file target' };
+}, 'POST');
+
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  cdpSync.stop();
+  try {
+    app.stop?.();
+  } catch {
+    // ignore stop error
+  }
+  process.exit(0);
+}
+
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);
+
+app.run();
