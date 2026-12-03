@@ -4,10 +4,21 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2] - 2026-12-03
+
+### Changed
+- **Unified Plugin Identity & Status Pill Clarity**:
+  - Updated plugin display name, sidebar pane title/tooltip, and header title from `Billion Context` to `agy-billion-panel` (`plugin.json`, `sidecars/panel/sidecar.json`, `sidecars/panel/web/index.html`) to clearly distinguish the Antigravity panel plugin from the underlying `billion-context` core service.
+  - Updated the header status pill format to `Billion Context v<version> · 在线/离线` (plus `Billion Context · 未安装 / 检测中… / 读取失败`), with responsive header wrapping for narrow sidebars.
+- **Clearer Third-Party Context Sync Labels**:
+  - Overview sync card title -> `第三方上下文插件同步（免改源码注入）` and status line -> `CDP调试端口 :<port> · Claude Studio ✓ · Usage Monitor ✓`.
+  - Settings section title -> `第三方上下文插件注入设置` and status line -> `CDP端口 :<port> · ...`.
+- Added regression checks in `tests/web-assets.test.mjs`.
+
 ## [1.3.1] - 2026-12-03
 
 ### Fixed
-- **Eliminated 100% mid-turn context flicker in Claude Studio & Usage Monitor** (`eb307d5`):
+- **Eliminated 100% mid-turn context flicker in Claude Studio & Usage Monitor**:
   - Added `resolveDisplayContextTokens()` in `sidecars/panel/src/session-service.mjs` to prefer `bili`'s `contextBest.tokens` (calibrated estimate mid-turn, exact `usage` after settlement) over raw `contextTokens` (which `bili` temporarily sets to a 1-char-per-token `est.upperBound` while a request is in flight).
   - Updated `sidecars/panel/src/cdp-sync.mjs` to use `resolveDisplayContextTokens()`, retain `lastKnownSessionsMap` across transient `/__bili/sessions` timeouts instead of clearing `globalThis.__biliLiveSessions` to `{}`, and guard against unanchored `kind === 'upper'` spikes.
 - Added regression unit test in `tests/session-service.test.mjs`.
@@ -15,7 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.3.0] - 2026-12-03
 
 ### Added
-- **Antigravity Compression Config Editor & Anti-Pitfall Diagnostics** (`a7d1bdb`):
+- **Antigravity Compression Config Editor & Anti-Pitfall Diagnostics**:
   - Added `sidecars/panel/src/bili-config-service.mjs` plus Sidecar APIs `/api/bili/config/get` and `/api/bili/config/update` for atomic hot-editing of `~/.config/billion-context/antigravity.json`.
   - Automatically detects active Antigravity models missing from the `512000` context map (which would otherwise fall back to `200K`) with 1-click `+ <model> (512K)` registration.
   - Automatically flags low external-summary reasoning budgets (`outputTokens < 16384` or `maxSummaryBytes < 128 KiB`) that trigger `finish_reason: "length"` -> `External summary response did not complete`.
@@ -27,7 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.2.0] - 2026-12-03
 
 ### Added
-- **Standalone Repository & Official Plugin Structure** (`00ba19f`):
+- **Standalone Repository & Official Plugin Structure**:
   - Official Antigravity plugin manifest (`plugin.json`), aux-pane sidecar (`sidecars/panel/sidecar.json`), zero-tool stdio MCP keeper (`mcp_config.json` / `mcp-keeper.mjs`), copy/symlink installer (`install.sh`), macOS on-demand CDP launcher generator (`scripts/create-macos-launcher.sh`), and GitHub Actions CI.
 - **Live Overview & Embedded Console**:
   - Real-time KPI cards, session context bars, embedded `/__bili/` iframe tab, and automatic collapsing/toggling of internal `pfa-*` command-classification sessions.
@@ -39,5 +50,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Companion plugin auto-detection with per-plugin switches in **⚙️ Settings**; uninstalled or disabled companion plugins default to not injected and render greyed-out disabled switches; toggling off immediately restores original wrapped functions (`__biliOrig`).
 
 ### Fixed
-- **Sidecar `plugin://` 401 Script Load Fix** (`9995add`):
+- **Sidecar `plugin://` 401 Script Load Fix**:
   - Changed `<script type="module" src="/app.js">` to a classic `<script src="/app.js">` wrapped in an IIFE so Antigravity's `plugin://` custom protocol attaches sidecar auth credentials; added regression test in `tests/web-assets.test.mjs`.

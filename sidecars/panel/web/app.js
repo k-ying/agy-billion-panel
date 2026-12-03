@@ -310,20 +310,25 @@ function renderOverview(data) {
   renderBiliConfig(data.biliConfig);
 
   // Sync status summary
-  const syncSummary = !sync.cdpPort
-    ? '未检测到 CDP 端口（请通过 Antigravity (CDP).app 启动）'
-    : `CDP :${sync.cdpPort} · ${formatPluginSyncLabel('Claude Studio', plugins.claudeStudio, effective.claudeStudio, sync.claudeStudioHooked)} · ${formatPluginSyncLabel('Usage Monitor', plugins.usageMonitor, effective.usageMonitor, sync.usageMonitorHooked)}`;
-  document.getElementById('sync-sub').textContent = syncSummary;
-  document.getElementById('settings-cdp-status').textContent = syncSummary;
+  const pluginSyncLabels = `${formatPluginSyncLabel('Claude Studio', plugins.claudeStudio, effective.claudeStudio, sync.claudeStudioHooked)} · ${formatPluginSyncLabel('Usage Monitor', plugins.usageMonitor, effective.usageMonitor, sync.usageMonitorHooked)}`;
+  document.getElementById('sync-sub').textContent = !sync.cdpPort
+    ? '未检测到 CDP调试端口（请通过 Antigravity (CDP).app 启动）'
+    : `CDP调试端口 :${sync.cdpPort} · ${pluginSyncLabels}`;
+  document.getElementById('settings-cdp-status').textContent = !sync.cdpPort
+    ? '未检测到 CDP端口（请通过 Antigravity (CDP).app 启动）'
+    : `CDP端口 :${sync.cdpPort} · ${pluginSyncLabels}`;
 
   if (!data.online) {
     if (biliInfo && !biliInfo.installed) {
       pill.className = 'pill warn';
-      pill.innerHTML = '<span class="dot"></span><span>未安装 bili</span>';
+      pill.innerHTML = '<span class="dot"></span><span>Billion Context · 未安装</span>';
       list.innerHTML = '<div class="empty">尚未检测到 <code>billion-context</code>，请切换到「⚙️ 设置」一键安装。</div>';
     } else {
+      const offlineLabel = biliInfo?.installedVersion
+        ? `Billion Context v${esc(biliInfo.installedVersion)} · 离线`
+        : 'Billion Context · 离线';
       pill.className = 'pill err';
-      pill.innerHTML = '<span class="dot"></span><span>代理离线</span>';
+      pill.innerHTML = `<span class="dot"></span><span>${offlineLabel}</span>`;
       list.innerHTML = `<div class="empty">无法连接 <code>${esc(data.proxyUrl)}</code>（${esc(data.error || '离线')}）。可在「⚙️ 设置」中启动代理。</div>`;
     }
     document.getElementById('kpi-port').textContent = `${settings.biliPort || 18789} (未连接)`;
@@ -333,7 +338,7 @@ function renderOverview(data) {
 
   const st = data.status || {};
   pill.className = 'pill ok';
-  pill.innerHTML = `<span class="dot"></span><span>v${esc(st.version || '?')} · 在线</span>`;
+  pill.innerHTML = `<span class="dot"></span><span>Billion Context v${esc(st.version || '?')} · 在线</span>`;
 
   const sessions = Array.isArray(data.sessions) ? data.sessions : [];
   const stats = data.stats || {};
@@ -436,7 +441,7 @@ async function refresh() {
     }
   } catch (err) {
     pill.className = 'pill err';
-    pill.innerHTML = '<span class="dot"></span><span>读取失败</span>';
+    pill.innerHTML = '<span class="dot"></span><span>Billion Context · 读取失败</span>';
     list.innerHTML = `<div class="empty">${esc(err?.message || '未知错误')}</div>`;
   }
 }

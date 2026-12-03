@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Billion Context</title>
+  <title>agy-billion-panel</title>
   <script src="/preload.js"></script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -11,10 +11,10 @@
   <div class="shell">
     <header class="header">
       <div class="title-wrap">
-        <span class="title">Billion Context</span>
+        <span class="title">agy-billion-panel</span>
         <span id="status-pill" class="pill err">
           <span class="dot"></span>
-          <span>检测中…</span>
+          <span>Billion Context · 检测中…</span>
         </span>
       </div>
       <div class="header-actions">
@@ -52,8 +52,8 @@
 
       <section class="card sync-card">
         <div class="sync-info">
-          <div class="card-title">插件上下文同步 (免改源码)</div>
-          <div id="sync-sub" class="muted-text">正在检测 Antigravity CDP…</div>
+          <div class="card-title">第三方上下文插件同步（免改源码注入）</div>
+          <div id="sync-sub" class="muted-text">正在检测 CDP调试端口…</div>
         </div>
         <div class="btn-group">
           <button id="btn-sync-now" type="button" title="立即执行一次 CDP 同步">⚡ 同步</button>
@@ -91,7 +91,7 @@
       <div class="card settings-section">
         <div class="section-head">
           <div>
-            <div class="card-title">插件压缩真实值注入 (CDP)</div>
+            <div class="card-title">第三方上下文插件注入设置</div>
             <div class="muted-text">运行时将 billion-context 压缩后的真实上下文同步至对应插件，不改动任何第三方源码；未安装或未启用的插件默认不注入。</div>
           </div>
         </div>
@@ -127,7 +127,7 @@
         </div>
 
         <div class="section-foot">
-          <span id="settings-cdp-status" class="muted-text">CDP 状态：检测中…</span>
+          <span id="settings-cdp-status" class="muted-text">CDP端口：检测中…</span>
           <button id="btn-settings-sync" type="button">⚡ 立即同步</button>
         </div>
       </div>

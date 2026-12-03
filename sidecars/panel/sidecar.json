@@ -4,16 +4,16 @@
     "main.mjs"
   ],
   "restart_policy": "always",
-  "display_name": "Billion Context",
+  "display_name": "agy-billion-panel",
   "description": "Sidecar panel for billion-context (bili): live compression metrics, npm install/update manager, isolated proxy lifecycle, and optional CDP context sync.",
   "has_web_ui": true,
   "ui_config": {
-    "display_name": "Billion Context",
+    "display_name": "agy-billion-panel",
     "views": [
       {
         "path": "/",
         "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
-        "title": "Billion Context"
+        "title": "agy-billion-panel"
       }
     ]
   }
