@@ -1,0 +1,43 @@
+# Changelog
+
+All notable changes to `agy-billion-panel` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.3.1] - 2026-12-03
+
+### Fixed
+- **Eliminated 100% mid-turn context flicker in Claude Studio & Usage Monitor** (`eb307d5`):
+  - Added `resolveDisplayContextTokens()` in `sidecars/panel/src/session-service.mjs` to prefer `bili`'s `contextBest.tokens` (calibrated estimate mid-turn, exact `usage` after settlement) over raw `contextTokens` (which `bili` temporarily sets to a 1-char-per-token `est.upperBound` while a request is in flight).
+  - Updated `sidecars/panel/src/cdp-sync.mjs` to use `resolveDisplayContextTokens()`, retain `lastKnownSessionsMap` across transient `/__bili/sessions` timeouts instead of clearing `globalThis.__biliLiveSessions` to `{}`, and guard against unanchored `kind === 'upper'` spikes.
+- Added regression unit test in `tests/session-service.test.mjs`.
+
+## [1.3.0] - 2026-12-03
+
+### Added
+- **Antigravity Compression Config Editor & Anti-Pitfall Diagnostics** (`a7d1bdb`):
+  - Added `sidecars/panel/src/bili-config-service.mjs` plus Sidecar APIs `/api/bili/config/get` and `/api/bili/config/update` for atomic hot-editing of `~/.config/billion-context/antigravity.json`.
+  - Automatically detects active Antigravity models missing from the `512000` context map (which would otherwise fall back to `200K`) with 1-click `+ <model> (512K)` registration.
+  - Automatically flags low external-summary reasoning budgets (`outputTokens < 16384` or `maxSummaryBytes < 128 KiB`) that trigger `finish_reason: "length"` -> `External summary response did not complete`.
+  - Added **✨ Apply Recommended Settings** button in **⚙️ Settings** (preserves existing provider URLs and credential references) plus inline editors for compression thresholds, external summary toggle, timeouts, output budgets, and declared models.
+  - Added unit tests in `tests/bili-config-service.test.mjs`.
+- **AI-Assisted Setup Prompt Templates**:
+  - Added copy-paste ready AI installation & configuration prompt templates with anti-pitfall guardrails to both `README.md` and `README.zh-CN.md`.
+
+## [1.2.0] - 2026-12-03
+
+### Added
+- **Standalone Repository & Official Plugin Structure** (`00ba19f`):
+  - Official Antigravity plugin manifest (`plugin.json`), aux-pane sidecar (`sidecars/panel/sidecar.json`), zero-tool stdio MCP keeper (`mcp_config.json` / `mcp-keeper.mjs`), copy/symlink installer (`install.sh`), macOS on-demand CDP launcher generator (`scripts/create-macos-launcher.sh`), and GitHub Actions CI.
+- **Live Overview & Embedded Console**:
+  - Real-time KPI cards, session context bars, embedded `/__bili/` iframe tab, and automatic collapsing/toggling of internal `pfa-*` command-classification sessions.
+  - Host-theme aware styling (`--background`, `--card`, `--foreground`, `--muted-foreground`) to stay readable in both dark and light modes.
+- **Built-in `billion-context` Installer, Updater & Proxy Lifecycle Manager**:
+  - Check npm latest version, install/upgrade `billion-context` into `~/.local` with live streaming job logs, initialize default `antigravity.json`, and start/stop/restart the isolated proxy (`127.0.0.1:18789`) with `inFlight` safety protection.
+- **Optional, Reversible Zero-Patch CDP Context Sync**:
+  - Runtime CDP synchronization for **Claude Studio (`agy-claude-studio`)** and **Usage Monitor (`usage-monitor`)** without modifying third-party plugin source code.
+  - Companion plugin auto-detection with per-plugin switches in **⚙️ Settings**; uninstalled or disabled companion plugins default to not injected and render greyed-out disabled switches; toggling off immediately restores original wrapped functions (`__biliOrig`).
+
+### Fixed
+- **Sidecar `plugin://` 401 Script Load Fix** (`9995add`):
+  - Changed `<script type="module" src="/app.js">` to a classic `<script src="/app.js">` wrapped in an IIFE so Antigravity's `plugin://` custom protocol attaches sidecar auth credentials; added regression test in `tests/web-assets.test.mjs`.

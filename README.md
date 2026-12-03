@@ -1,6 +1,6 @@
 # agy-billion-panel
 
-[中文文档](./README.zh-CN.md)
+[中文文档](./README.zh-CN.md) · [Changelog](./CHANGELOG.md)
 
 An official-format **Google Antigravity** sidecar plugin for [billion-context (`bili`)](https://github.com/ranxianglei/billion-context) with:
 
@@ -14,6 +14,7 @@ An official-format **Google Antigravity** sidecar plugin for [billion-context (`
   - Dedicated per-plugin toggles in **⚙️ Settings**.
   - Companion plugins that are not installed (or disabled in Antigravity) default to **not injected** with their toggle switches **disabled & greyed out**.
   - Disabling a toggle cleanly restores the original runtime functions immediately.
+  - Uses `bili`'s calibrated `contextBest` reading and retains cached session readings across transient poll timeouts to prevent 100% mid-turn flicker while requests are in flight.
 - **Zero External Runtime Dependencies** — Pure Node.js ESM (`>=20`) + Antigravity `sidecar_sdk`.
 
 ---
@@ -123,6 +124,26 @@ Or clone directly into Antigravity's plugins directory:
 git clone https://github.com/k-ying/agy-billion-panel.git \
   ~/.gemini/config/plugins/agy-billion-panel
 ```
+
+### macOS On-Demand Launcher (Optional)
+
+To start the isolated `bili` proxy only when launching Antigravity and stop it automatically on exit (without a background LaunchAgent):
+
+```bash
+./scripts/create-macos-launcher.sh
+```
+
+This creates `~/Applications/Antigravity (CDP).app`, which starts `bili` on `127.0.0.1:18789`, injects `CLOUD_CODE_URL`, enables `--remote-debugging-port=0`, and tears down `bili` when Antigravity quits.
+
+### Isolation Paths (Safe Alongside `dsh`)
+
+| Resource | Antigravity Isolated Instance | Default `dsh` / Global `bili` |
+| --- | --- | --- |
+| Proxy Port | `127.0.0.1:18789` | `127.0.0.1:8787` |
+| `bili` Config | `~/.config/billion-context/antigravity.json` | `~/.config/billion-context/billion-context.json` |
+| Sessions DB | `~/.local/share/billion-context-antigravity` | `~/.local/share/billion-context` |
+| Logs & State | `~/.local/state/billion-context-antigravity/` | Default state dir |
+| Plugin Settings | `~/.gemini/antigravity/plugin_data/agy-billion-panel/settings.json` | — |
 
 ---
 

@@ -1,6 +1,6 @@
 # agy-billion-panel
 
-[English README](./README.md)
+[English README](./README.md) · [更新日志 (CHANGELOG)](./CHANGELOG.md)
 
 面向 **Google Antigravity** 的 [billion-context (`bili`)](https://github.com/ranxianglei/billion-context) 侧栏管理插件，提供实时压缩监控、`billion-context` 本体一键安装更新、Antigravity 专属防踩坑配置可视化热编辑，以及面向第三方监控插件的可选免改源码 CDP 真实上下文同步。
 
@@ -24,11 +24,12 @@
      - **外部思考模型防截断自检**：自动检测 `outputTokens < 16384`（`bili` 默认 `8192`）或 `maxSummaryBytes < 128 KiB`（默认 `64 KiB`），避免思考模型因 `finish_reason: "length"` 触发 `External summary response did not complete`，支持 **✨ 一键应用推荐参数**。
      - 可视化调整高压力线（推荐 `60%`）、紧急线（推荐 `85%`）、常规增长阈值、外部摘要开关、超时时间与输出预算。
 
-4. **伴生插件真实上下文注入（免改源码 + 可开关 + 未安装置灰）**
+4. **伴生插件真实上下文注入（免改源码 + 可开关 + 未安装置灰 + 防闪跳）**
    - 通过本地 CDP 运行时注入，**不修改任何第三方插件源码**，对方升级不受影响。
    - 在 **⚙️ 设置** 中分别为 **Claude Studio (`agy-claude-studio`)** 与 **Usage Monitor (`usage-monitor`)** 提供开关：
      - **未安装 / 在 Antigravity 中被禁用**：默认不注入，开关自动保持关闭并**置灰不可点击**。
      - **已安装且启用**：可随时开关；关闭后立即还原原函数（`__biliOrig`），无需重启 Antigravity。
+   - 与 `bili` 官方 Web UI 保持一致，优先同步校准后的 `contextBest` 读数并在偶发轮询超时时保留缓存，避免模型思考/流式输出期间上下文短暂闪跳到 100%。
    - 零工具 MCP 守护进程（`mcp-keeper.mjs`）在侧栏未打开时仍可保持后台同步。
 
 ---
@@ -108,6 +109,37 @@ cd agy-billion-panel
 git clone https://github.com/k-ying/agy-billion-panel.git \
   ~/.gemini/config/plugins/agy-billion-panel
 ```
+
+### macOS 按需启动器（可选）
+
+如果希望「打开 Antigravity 时自动拉起隔离 `bili`，退出 Antigravity 时自动关闭」（不留常驻后台进程），运行：
+
+```bash
+./scripts/create-macos-launcher.sh
+```
+
+脚本会生成 `~/Applications/Antigravity (CDP).app`，启动时自动拉起 `127.0.0.1:18789` 的隔离 `bili`、注入 `CLOUD_CODE_URL` 并开启 `--remote-debugging-port=0`，退出 Antigravity 后自动清理代理进程。
+
+### 与 `dsh` 完全隔离的路径清单
+
+| 项目 | Antigravity 专属实例 | `dsh` / 全局默认 `bili` |
+| --- | --- | --- |
+| 监听端口 | `127.0.0.1:18789` | `127.0.0.1:8787` |
+| `bili` 配置 | `~/.config/billion-context/antigravity.json` | `~/.config/billion-context/billion-context.json` |
+| 会话数据库 | `~/.local/share/billion-context-antigravity` | `~/.local/share/billion-context` |
+| 日志与状态 | `~/.local/state/billion-context-antigravity/` | 默认状态目录 |
+| 插件偏好设置 | `~/.gemini/antigravity/plugin_data/agy-billion-panel/settings.json` | — |
+
+### 伴生插件注入行为矩阵
+
+在 **⚙️ 设置 → 插件压缩真实值注入 (CDP)** 中：
+
+| 伴生插件 | 检测状态 | 开关状态 | 运行时行为 |
+| --- | --- | --- | --- |
+| `agy-claude-studio` | 已安装且启用 | 可点击（默认开启） | 包装 `__agCsUsageCore.analyzeActiveConversation`，关闭后立即还原原函数 |
+| `agy-claude-studio` | 未安装或已禁用 | 保持关闭并置灰不可点击 | 永不注入 |
+| `usage-monitor` | 已安装且启用 | 可点击（默认开启） | 拦截侧栏与顶栏 `/api/telemetry`，关闭后立即还原原函数 |
+| `usage-monitor` | 未安装或已禁用 | 保持关闭并置灰不可点击 | 永不注入 |
 
 ---
 
