@@ -1,3 +1,4 @@
+(() => {
 const state = {
   activeTab: 'overview',
   proxyUrl: 'http://127.0.0.1:18789/__bili/',
@@ -503,3 +504,4 @@ function bindEvents() {
 bindEvents();
 void refresh();
 setInterval(() => void refresh(), 5000);
+})();
