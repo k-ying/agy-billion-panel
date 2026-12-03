@@ -4,6 +4,17 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3] - 2026-12-03
+
+### Changed
+- **In-Sidebar Session Deep-Linking**:
+  - Clicking **打开** on any session in **📊 概览** now switches directly to the sidebar **🖥 控制台** tab and navigates the embedded `billion-context` console to `#/session/<sessionId>` instead of jumping out to the system browser.
+  - Updated **↻ 重载** and **🌐 浏览器打开** inside the Console tab (plus `/api/open-web` in `sidecars/panel/main.mjs`) to preserve and deep-link to `#/session/<sessionId>` accurately.
+- **Interactive `AInstall.md` & Concise README AI Setup Prompt**:
+  - Added [`AInstall.md`](AInstall.md) with a structured Phase 0 → Phase 3 agent runbook that instructs AI coding agents to pop up an interactive choice dialog (`ask_question` / `AskUserQuestion`) for install mode, summary mode, compression thresholds, 512K model declarations, and macOS launcher before executing automatically with all anti-pitfall guardrails.
+  - Simplified the AI one-click setup section in `README.md` and `README.zh-CN.md` down to a single copy-paste sentence referencing `AInstall.md`.
+- Added regression tests in `tests/web-assets.test.mjs` for in-sidebar `#/session/` navigation and `AInstall.md` guardrails.
+
 ## [1.3.2] - 2026-12-03
 
 ### Changed

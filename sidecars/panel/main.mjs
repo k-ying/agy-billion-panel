@@ -213,7 +213,7 @@ app.api('/api/open-web', async (data) => {
   const rawId = typeof data?.sessionId === 'string' ? data.sessionId.trim() : '';
   let targetUrl = `${paths.biliBase}/__bili/`;
   if (rawId && /^[A-Za-z0-9._-]+$/.test(rawId)) {
-    targetUrl = `${paths.biliBase}/__bili/?session=${encodeURIComponent(rawId)}`;
+    targetUrl = `${paths.biliBase}/__bili/#/session/${encodeURIComponent(rawId)}`;
   }
   return openExternalTarget(targetUrl);
 }, 'POST');

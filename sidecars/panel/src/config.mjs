@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export const PLUGIN_ID = 'agy-billion-panel';
-export const PLUGIN_VERSION = '1.3.2';
+export const PLUGIN_VERSION = '1.3.3';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 

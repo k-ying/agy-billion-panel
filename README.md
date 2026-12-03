@@ -14,7 +14,7 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#quick-start)
 [![MIT License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
 
-English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [AI Setup Prompt](#ai-assisted-setup-prompt) · [Architecture](#architecture) · [Companion Sync](#companion-plugin-sync) · [Recommended Config](#recommended-configuration) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [AI Install](AInstall.md) · [Architecture](#architecture) · [Companion Sync](#companion-plugin-sync) · [Recommended Config](#recommended-configuration) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -82,50 +82,16 @@ agy plugin enable agy-billion-panel
 
 ---
 
-## AI-Assisted Setup Prompt
+## AI-Assisted One-Click Setup
 
-Want an AI coding agent (Antigravity, Claude Code, Codex, etc.) to install, isolate, and configure `agy-billion-panel` + `billion-context` in one pass **without hitting common pitfalls** (port collisions with `dsh`, `200K` fallback on new models, or reasoning summary truncation)? Customize the `[bracketed]` fields and paste the prompt below:
+Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, macOS launcher), then install and configure everything automatically with all anti-pitfall guardrails applied:
 
-<details>
-<summary>Copyable AI one-shot installation &amp; configuration prompt template</summary>
+```text
+Please install and configure the agy-billion-panel plugin (https://github.com/k-ying/agy-billion-panel.git) and its billion-context proxy dependency for Google Antigravity on this machine. Follow AInstall.md in the repository: first ask me to choose the installation options interactively, then complete the setup automatically.
+```
 
-````markdown
-Please install and configure `agy-billion-panel` and `billion-context` (`bili`) for my Google Antigravity setup.
-
-### My Preferences (customize before sending)
-- Repository: https://github.com/k-ying/agy-billion-panel.git
-- Plugin install mode: [copy / --link] (default: copy)
-- Isolated bili proxy port: [18789] (must NOT conflict with dsh's 8787)
-- Antigravity models I use: [gemini-4-hydrogen-high, gemini-4-neon-xhigh] (add any other models you use)
-- Compression thresholds: maxContextLimit=[60%], emergencyThresholdPercent=[85%], nudgeGrowthTokens=[50000], minPressureBenefitTokens=[30000]
-- Summary mode: [Option A: main-model self-summary (enabled: false) | Option B: external summary using <provider>/<model>]
-- If Option B (external summary):
-  - Provider base URL: [e.g. https://api.commandcode.ai/provider/v1]
-  - API protocol: [openai | anthropic | google | responses]
-  - Credential source: [copy existing ~/.config/billion-context/billion-context.json.summary-credentials.json OR use env var <ENV_NAME>]
-  - Fallback target model (optional): [e.g. commandcode/deepseek/deepseek-v4.1-flash]
-- macOS on-demand launcher (`~/Applications/Antigravity (CDP).app`): [yes / no]
-
-### Required Anti-Pitfall Guardrails (please follow strictly)
-1. **Install `agy-billion-panel`** into `~/.gemini/config/plugins/agy-billion-panel` and run `agy plugin validate --strict ~/.gemini/config/plugins/agy-billion-panel`.
-2. **Install `billion-context`** via `npm install -g billion-context --prefix "$HOME/.local"` (no `sudo`).
-3. **Full isolation from `dsh` / other `bili` instances**:
-   - Port: `18789` (NOT `8787`)
-   - Config file (`BILI_CONFIG_FILE`): `~/.config/billion-context/antigravity.json`
-   - Sessions DB (`BILI_SESSIONS_DIR`): `~/.local/share/billion-context-antigravity`
-   - Log file (`ACP_LOG_FILE`): `~/.local/state/billion-context-antigravity/bili.log`
-4. **Configure 512K context windows for Antigravity**:
-   - Under `providers["https://daily-cloudcode-pa.googleapis.com"].models`, declare every model I use with `{"context": 512000}` (the field name is `context`, NOT `contextWindow`; undeclared models silently fall back to `200K`).
-5. **External summary guardrails (if Option B is selected)**:
-   - Because `bili` resolves `${configFile}.summary-credentials.json`, copy credentials to `~/.config/billion-context/antigravity.json.summary-credentials.json` (`chmod 600`) when using `credentialRef`.
-   - `bili` does not send `reasoning_effort` in OpenAI external summary payloads and defaults `outputTokens` to `8192` and `maxSummaryBytes` to `64 KiB`. For reasoning models, ALWAYS set `outputTokens: 32768` on each target model and `budget: { targetTimeoutMs: 120000, totalTimeoutMs: 200000, maxSummaryBytes: 262144 }` to prevent `finish_reason: "length"` -> `External summary response did not complete`.
-6. **macOS Launcher (if requested)**:
-   - Run `./scripts/create-macos-launcher.sh` to create `~/Applications/Antigravity (CDP).app`, launching Antigravity with `CLOUD_CODE_URL=http://127.0.0.1:18789/bili/https://daily-cloudcode-pa.googleapis.com` and `--remote-debugging-port=0`, and stopping `bili` automatically on exit.
-7. **Verify**:
-   - Confirm `curl http://127.0.0.1:18789/__bili/health` returns `ok: true`, validate the plugin, and report any remaining restart step.
-````
-
-</details>
+> [!NOTE]
+> Full interactive options and anti-pitfall rules live in [`AInstall.md`](AInstall.md) so the prompt stays short and easy to paste.
 
 ---
 

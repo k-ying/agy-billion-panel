@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'sidecars', 'panel', 'web');
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const WEB_DIR = join(REPO_ROOT, 'sidecars', 'panel', 'web');
 
 test('index.html loads /preload.js and loads /app.js as classic script for plugin:// compatibility', () => {
   const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
@@ -23,4 +24,26 @@ test('UI copy uses agy-billion-panel brand, Billion Context status pill, and cle
   assert.match(js, /Billion Context v\$\{esc\(st\.version \|\| '\?'\)\} · 在线/);
   assert.match(js, /CDP调试端口 :\$\{sync\.cdpPort\}/);
   assert.match(js, /CDP端口 :\$\{sync\.cdpPort\}/);
+});
+
+test('Overview session open button switches to embedded Console tab using #/session/ hash route', () => {
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  assert.match(js, /function openSessionInConsole\(sessionId\)/);
+  assert.match(js, /#\/session\/\$\{encodeURIComponent\(sid\)\}/);
+  assert.match(js, /openSessionInConsole\(sid\)/);
+  assert.match(mainJs, /#\/session\/\$\{encodeURIComponent\(rawId\)\}/);
+});
+
+test('AInstall.md defines interactive dialog installation flow and READMEs reference it', () => {
+  const ainstall = readFileSync(join(REPO_ROOT, 'AInstall.md'), 'utf8');
+  const readmeEn = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8');
+  const readmeZh = readFileSync(join(REPO_ROOT, 'README.zh-CN.md'), 'utf8');
+  assert.match(ainstall, /ask_question/);
+  assert.match(ainstall, /18789/);
+  assert.match(ainstall, /512000/);
+  assert.match(ainstall, /outputTokens.*32768/);
+  assert.match(ainstall, /maxSummaryBytes.*262144/);
+  assert.match(readmeEn, /AInstall\.md/);
+  assert.match(readmeZh, /AInstall\.md/);
 });

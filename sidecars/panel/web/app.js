@@ -2,6 +2,8 @@
 const state = {
   activeTab: 'overview',
   proxyUrl: 'http://127.0.0.1:18789/__bili/',
+  embedUrl: '',
+  currentEmbedSessionId: '',
   embedLoaded: false,
   lastData: null,
   jobTimer: null,
@@ -55,6 +57,37 @@ function showToast(msg) {
   state.toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
+function buildConsoleUrl(sessionId = '') {
+  const base = (state.proxyUrl || 'http://127.0.0.1:18789/__bili/').replace(/#.*$/, '');
+  const sid = String(sessionId || '').trim();
+  return sid ? `${base}#/session/${encodeURIComponent(sid)}` : base;
+}
+
+function loadEmbedUrl(targetUrl, { forceReload = false } = {}) {
+  const frame = document.getElementById('bili-frame');
+  state.embedUrl = targetUrl;
+  document.getElementById('embed-url').textContent = targetUrl;
+  const needsBlankReset = forceReload || (state.embedLoaded && frame.src === targetUrl);
+  state.embedLoaded = true;
+  if (needsBlankReset) {
+    frame.src = 'about:blank';
+    setTimeout(() => {
+      if (state.embedUrl === targetUrl) {
+        frame.src = targetUrl;
+      }
+    }, 0);
+  } else {
+    frame.src = targetUrl;
+  }
+}
+
+function openSessionInConsole(sessionId) {
+  const sid = String(sessionId || '').trim();
+  state.currentEmbedSessionId = sid;
+  switchTab('embed');
+  loadEmbedUrl(buildConsoleUrl(sid));
+}
+
 function switchTab(tabName) {
   state.activeTab = tabName;
   document.querySelectorAll('.tab').forEach((btn) => {
@@ -65,8 +98,7 @@ function switchTab(tabName) {
   });
 
   if (tabName === 'embed' && !state.embedLoaded) {
-    document.getElementById('bili-frame').src = state.proxyUrl;
-    state.embedLoaded = true;
+    loadEmbedUrl(buildConsoleUrl(state.currentEmbedSessionId));
   }
 }
 
@@ -300,7 +332,11 @@ function renderOverview(data) {
 
   if (data.proxyUrl) {
     state.proxyUrl = data.proxyUrl;
-    document.getElementById('embed-url').textContent = data.proxyUrl;
+    const syncedUrl = buildConsoleUrl(state.currentEmbedSessionId);
+    if (state.embedUrl) {
+      state.embedUrl = syncedUrl;
+    }
+    document.getElementById('embed-url').textContent = state.embedUrl || data.proxyUrl;
   }
 
   // Render Settings companion toggles, bili manager & config editor regardless of proxy online state
@@ -381,7 +417,7 @@ function renderOverview(data) {
         <div class="session${s.isInternal ? ' internal' : ''}">
           <div class="session-top">
             <div class="session-title">${esc(prefix + (cleanTitle(s.title) || s.id))}</div>
-            <button type="button" data-open-session="${esc(s.id)}">打开</button>
+            <button type="button" data-open-session="${esc(s.id)}" title="在侧栏控制台查看该会话">打开</button>
           </div>
           <div class="session-meta">
             <span>${esc(s.model || 'unknown')}</span>
@@ -397,10 +433,9 @@ function renderOverview(data) {
     .join('');
 
   list.querySelectorAll('[data-open-session]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const sid = btn.getAttribute('data-open-session') || '';
-      const res = await apiPost('/api/open-web', { sessionId: sid });
-      if (!res.ok) showToast(`打开失败: ${res.error || 'unknown'}`);
+      openSessionInConsole(sid);
     });
   });
 }
@@ -468,16 +503,17 @@ function bindEvents() {
   document.getElementById('btn-refresh').addEventListener('click', () => void refresh());
   document.getElementById('btn-jump-settings').addEventListener('click', () => switchTab('settings'));
 
-  const openWebHandler = async () => {
-    const res = await apiPost('/api/open-web', {});
+  const openWebExternal = async (sessionId = '') => {
+    const payload = sessionId ? { sessionId } : {};
+    const res = await apiPost('/api/open-web', payload);
     if (!res.ok) showToast(`打开浏览器失败: ${res.error || 'unknown'}`);
   };
-  document.getElementById('btn-open-web').addEventListener('click', openWebHandler);
-  document.getElementById('btn-embed-external').addEventListener('click', openWebHandler);
+  document.getElementById('btn-open-web').addEventListener('click', () => void openWebExternal());
+  document.getElementById('btn-embed-external').addEventListener('click', () =>
+    void openWebExternal(state.currentEmbedSessionId)
+  );
   document.getElementById('btn-embed-reload').addEventListener('click', () => {
-    const frame = document.getElementById('bili-frame');
-    frame.src = state.proxyUrl;
-    state.embedLoaded = true;
+    loadEmbedUrl(state.embedUrl || buildConsoleUrl(state.currentEmbedSessionId), { forceReload: true });
   });
 
   const syncHandler = async () => {

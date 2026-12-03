@@ -14,7 +14,7 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#快速开始)
 [![MIT License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
 
-[English](README.md) · 简体中文 · [快速开始](#快速开始) · [AI 一键引导词](#ai-一键安装与配置引导词模板) · [架构总览](#架构总览) · [第三方插件同步](#第三方上下文插件注入设置) · [推荐配置](#推荐配置参数速查) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
+[English](README.md) · 简体中文 · [快速开始](#快速开始) · [AI 一键安装](AInstall.md) · [架构总览](#架构总览) · [第三方插件同步](#第三方上下文插件注入设置) · [推荐配置](#推荐配置参数速查) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -82,50 +82,16 @@ agy plugin enable agy-billion-panel
 
 ---
 
-## AI 一键安装与配置引导词模板
+## AI 一键安装
 
-想让 AI 助手（Antigravity / Claude Code / Codex 等）帮你一次性装好并避开**端口冲突、新模型跌回 200K、外部思考模型被 8192 截断**等所有常见坑？展开下方模板，按需修改 `[方括号]` 内容后整段发给 AI 即可：
+直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS 启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
 
-<details>
-<summary>点击展开可复制的 AI 一键安装与防踩坑引导词模板</summary>
+```text
+请帮我为当前电脑的 Google Antigravity 安装并配置 agy-billion-panel 插件（https://github.com/k-ying/agy-billion-panel.git）和依赖的 billion-context 代理，具体参照 agy-billion-panel 仓库下的 AInstall.md 文档。
+```
 
-````markdown
-请帮我为当前电脑的 Google Antigravity 安装并配置 `agy-billion-panel` 插件和 `billion-context`（`bili`）代理。
-
-### 我的偏好（发送前按需修改方括号内容）
-- 插件仓库地址：https://github.com/k-ying/agy-billion-panel.git
-- 插件安装方式：[拷贝安装 ./install.sh / 开发软链 ./install.sh --link]（默认拷贝安装）
-- 代理隔离端口：[18789]（不要用 8787，避免与 dsh 的 bili 冲突）
-- 我在 Antigravity 里常用的模型：[gemini-4-hydrogen-high, gemini-4-neon-xhigh]（可增删）
-- 压缩阈值：高压力线=[60%]，紧急线=[85%]，增长触发=[50000]，最小收益=[30000]
-- 压缩摘要方式：[方案 A：主模型自摘要（最省事，externalSummary.enabled=false） | 方案 B：外部摘要模型 <provider>/<model>]
-- 若选方案 B（外部摘要），补充以下信息：
-  - 服务商 Base URL：[如 https://api.commandcode.ai/provider/v1]
-  - 协议类型：[openai | anthropic | google | responses]
-  - 凭据来源：[复用已有 ~/.config/billion-context/billion-context.json.summary-credentials.json | 使用环境变量 <ENV_NAME>]
-  - 降级备选模型（可选）：[如 commandcode/deepseek/deepseek-v4.1-flash]
-- 是否创建 macOS 按需启动器（~/Applications/Antigravity (CDP).app）：[是 / 否]
-
-### 必须遵守的防踩坑规范（请严格执行）
-1. **安装插件并校验**：安装 `agy-billion-panel` 到 `~/.gemini/config/plugins/agy-billion-panel`，运行 `agy plugin validate --strict` 确认通过。
-2. **安装 `billion-context` 本体**：使用 `npm install -g billion-context --prefix "$HOME/.local"`（无需 `sudo`）。
-3. **完全隔离运行环境**（严禁与 `dsh` 共享端口或 `index.db` 导致 SQLite 锁争用）：
-   - 监听端口：`18789`
-   - 配置文件（`BILI_CONFIG_FILE`）：`~/.config/billion-context/antigravity.json`
-   - 会话库目录（`BILI_SESSIONS_DIR`）：`~/.local/share/billion-context-antigravity`
-   - 日志文件（`ACP_LOG_FILE`）：`~/.local/state/billion-context-antigravity/bili.log`
-4. **声明 Antigravity 512K 窗口**：
-   - 在 `providers["https://daily-cloudcode-pa.googleapis.com"].models` 下，为我常用的所有模型（含 high/medium/low/xhigh 变体）显式声明 `{"context": 512000}`（注意字段名是 `context` 而非 `contextWindow`；漏配的模型会跌回默认 `200000` 窗口导致疯狂误压缩）。
-5. **外部摘要防截断与凭据匹配（若选方案 B）**：
-   - `bili` 按 `${配置文件路径}.summary-credentials.json` 查找凭据；若使用 `credentialRef`，务必复制到 `~/.config/billion-context/antigravity.json.summary-credentials.json` 并设 `chmod 600`。
-   - `bili` 的 OpenAI 外部摘要请求不支持传 `reasoning_effort`，且默认 `outputTokens=8192`、`maxSummaryBytes=64 KiB`。若外部摘要是思考模型，**务必**给目标模型配置 `outputTokens: 32768`，并在 `compress.externalSummary.budget` 中配置 `targetTimeoutMs: 120000`、`totalTimeoutMs: 200000`、`maxSummaryBytes: 262144`，避免因 `finish_reason: "length"` 报错 `External summary response did not complete`。
-6. **macOS 按需启动器（如需要）**：
-   - 运行仓库自带的 `./scripts/create-macos-launcher.sh` 生成 `~/Applications/Antigravity (CDP).app`，启动时按需拉起隔离 `bili` 并注入 `CLOUD_CODE_URL=http://127.0.0.1:18789/bili/https://daily-cloudcode-pa.googleapis.com` 与 `--remote-debugging-port=0`，退出 Antigravity 后自动关闭 `bili`（不要装常驻 LaunchAgent）。
-7. **最终验收**：
-   - 校验 `http://127.0.0.1:18789/__bili/health` 返回 `ok: true`，确认 `agy plugin list` 已识别 `agy-billion-panel`，并告知我后续只需重启 Antigravity 即可生效。
-````
-
-</details>
+> [!NOTE]
+> 完整的交互选项说明与防踩坑规范均维护在 [`AInstall.md`](AInstall.md) 中，保持主页简洁易复制。
 
 ---
 
