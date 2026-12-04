@@ -87,264 +87,294 @@
 
     <!-- Tab 3: Settings & Management -->
     <section id="view-settings" class="content tab-panel">
-      <!-- 1. Companion Plugin Injection Settings -->
-      <div class="card settings-section">
-        <div class="section-head">
-          <div>
-            <div class="card-title">第三方上下文插件注入设置</div>
-            <div class="muted-text">运行时将 billion-context 压缩后的真实上下文同步至对应插件，不改动任何第三方源码；未安装或未启用的插件默认不注入。</div>
-          </div>
-        </div>
+      <!-- 1. Cross-Platform On-Demand CDP Launcher -->
+      <div class="card settings-section is-collapsed" data-section-id="launcher">
+        <button type="button" class="settings-head" aria-expanded="false">
+          <span class="settings-head-title">按需代理与 CDP 独立启动器</span>
+          <span class="settings-head-right">
+            <span id="summary-launcher" class="badge">检测中</span>
+            <span class="settings-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </span>
+        </button>
+        <div class="settings-body">
+          <div class="section-desc muted-text">生成独立的 <code>Antigravity (CDP)</code> 快捷方式（不修改原安装快捷方式）：启动时自动拉起隔离 <code>bili</code> 并注入 <code>CLOUD_CODE_URL</code> 与 CDP 调试端口，退出 Antigravity 后自动关闭代理。</div>
 
-        <div class="toggle-list">
-          <div id="row-inject-cs" class="toggle-row">
-            <div class="toggle-meta">
-              <div class="toggle-title-line">
-                <span class="toggle-name">Claude Studio</span>
-                <span id="badge-cs" class="badge">检测中</span>
-              </div>
-              <div id="desc-cs" class="muted-text">同步右下角圆环与顶栏上下文占用</div>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span class="kv-key">当前系统</span>
+              <span id="launcher-platform" class="kv-val mono">—</span>
             </div>
-            <label class="switch" title="开关 Claude Studio 真实上下文注入">
-              <input id="toggle-cs" type="checkbox" />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <div id="row-inject-um" class="toggle-row">
-            <div class="toggle-meta">
-              <div class="toggle-title-line">
-                <span class="toggle-name">Usage Monitor</span>
-                <span id="badge-um" class="badge">检测中</span>
-              </div>
-              <div id="desc-um" class="muted-text">同步侧栏主代理上下文窗口与顶栏胶囊</div>
+            <div class="kv-row">
+              <span class="kv-key">启动器状态</span>
+              <span id="launcher-status" class="kv-val mono">检测中</span>
             </div>
-            <label class="switch" title="开关 Usage Monitor 真实上下文注入">
-              <input id="toggle-um" type="checkbox" />
-              <span class="slider"></span>
-            </label>
+            <div class="kv-row">
+              <span class="kv-key">生成位置</span>
+              <span id="launcher-path" class="kv-val mono">—</span>
+            </div>
           </div>
-        </div>
 
-        <div class="section-foot">
-          <span id="settings-cdp-status" class="muted-text">CDP端口：检测中…</span>
-          <button id="btn-settings-sync" type="button">⚡ 立即同步</button>
+          <div class="action-grid">
+            <button id="btn-create-launcher" class="primary" type="button">🚀 一键生成当前平台启动器</button>
+            <button id="btn-reveal-launcher" type="button">📂 打开所在位置</button>
+          </div>
         </div>
       </div>
 
-      <!-- 2. Billion Context Core Installer / Updater & Proxy Control -->
-      <div class="card settings-section">
-        <div class="section-head">
-          <div>
-            <div class="card-title">Billion Context 本体安装与更新</div>
-            <div class="muted-text">通过 npm 安装或升级 <code>billion-context</code> CLI，并管理 Antigravity 隔离代理实例。</div>
-          </div>
-        </div>
+      <!-- 2. Companion Plugin Injection Settings -->
+      <div class="card settings-section is-collapsed" data-section-id="injection">
+        <button type="button" class="settings-head" aria-expanded="false">
+          <span class="settings-head-title">第三方上下文插件注入设置</span>
+          <span class="settings-head-right">
+            <span id="summary-injection" class="badge">检测中</span>
+            <span class="settings-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </span>
+        </button>
+        <div class="settings-body">
+          <div class="section-desc muted-text">运行时将 billion-context 压缩后的真实上下文同步至对应插件，不改动任何第三方源码；未安装或未启用的插件默认不注入。</div>
 
-        <div class="kv-list">
-          <div class="kv-row">
-            <span class="kv-key">本地已安装</span>
-            <span id="bili-installed-ver" class="kv-val mono">—</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">npm 最新版本</span>
-            <span id="bili-latest-ver" class="kv-val mono">未检查</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">代理运行状态</span>
-            <span id="bili-running-state" class="kv-val mono">—</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">安装前缀</span>
-            <span id="bili-prefix-val" class="kv-val mono">~/.local</span>
-          </div>
-        </div>
+          <div class="toggle-list">
+            <div id="row-inject-cs" class="toggle-row">
+              <div class="toggle-meta">
+                <div class="toggle-title-line">
+                  <span class="toggle-name">Claude Studio</span>
+                  <span id="badge-cs" class="badge">检测中</span>
+                </div>
+                <div id="desc-cs" class="muted-text">同步右下角圆环与顶栏上下文占用</div>
+              </div>
+              <label class="switch" title="开关 Claude Studio 真实上下文注入">
+                <input id="toggle-cs" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
 
-        <div id="bili-restart-banner" class="notice warn" hidden>
-          <span>本地已安装版本与当前运行中的代理版本不一致，重启代理后生效。</span>
-        </div>
-
-        <div class="action-grid">
-          <button id="btn-bili-check" type="button">🔍 检查更新</button>
-          <button id="btn-bili-install" class="primary" type="button">⬇️ 安装 / 更新</button>
-          <button id="btn-proxy-start" type="button">▶ 启动代理</button>
-          <button id="btn-proxy-restart" type="button">🔄 重启代理</button>
-          <button id="btn-proxy-stop" type="button">⏹ 停止代理</button>
-        </div>
-
-        <div id="bili-job-box" class="job-box" hidden>
-          <div class="job-head">
-            <span id="bili-job-status" class="card-title">任务状态</span>
-            <button id="btn-hide-job" type="button" class="mini-toggle">收起</button>
+            <div id="row-inject-um" class="toggle-row">
+              <div class="toggle-meta">
+                <div class="toggle-title-line">
+                  <span class="toggle-name">Usage Monitor</span>
+                  <span id="badge-um" class="badge">检测中</span>
+                </div>
+                <div id="desc-um" class="muted-text">同步侧栏主代理上下文窗口与顶栏胶囊</div>
+              </div>
+              <label class="switch" title="开关 Usage Monitor 真实上下文注入">
+                <input id="toggle-um" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
           </div>
-          <pre id="bili-job-logs" class="job-logs"></pre>
+
+          <div class="section-foot">
+            <span id="settings-cdp-status" class="muted-text">CDP端口：检测中…</span>
+            <button id="btn-settings-sync" type="button">⚡ 立即同步</button>
+          </div>
         </div>
       </div>
 
-      <!-- 3. Cross-Platform On-Demand CDP Launcher -->
-      <div class="card settings-section">
-        <div class="section-head">
-          <div>
-            <div class="card-title">按需代理与 CDP 独立启动器</div>
-            <div class="muted-text">生成独立的 <code>Antigravity (CDP)</code> 快捷方式（不修改原安装快捷方式）：启动时自动拉起隔离 <code>bili</code> 并注入 <code>CLOUD_CODE_URL</code> 与 CDP 调试端口，退出 Antigravity 后自动关闭代理。</div>
-          </div>
-        </div>
+      <!-- 3. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
+      <div class="card settings-section is-collapsed" data-section-id="biliConfig">
+        <button type="button" class="settings-head" aria-expanded="false">
+          <span class="settings-head-title">Antigravity 压缩配置与防踩坑自检</span>
+          <span class="settings-head-right">
+            <span id="summary-bili-config" class="badge">检测中</span>
+            <span class="settings-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </span>
+        </button>
+        <div class="settings-body">
+          <div id="bili-config-path" class="section-desc muted-text mono">~/.config/billion-context/antigravity.json</div>
 
-        <div class="kv-list">
-          <div class="kv-row">
-            <span class="kv-key">当前系统</span>
-            <span id="launcher-platform" class="kv-val mono">—</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">启动器状态</span>
-            <span id="launcher-status" class="kv-val mono">检测中</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">生成位置</span>
-            <span id="launcher-path" class="kv-val mono">—</span>
-          </div>
-        </div>
+          <div id="bili-cfg-warnings" class="warn-stack" hidden></div>
 
-        <div class="action-grid">
-          <button id="btn-create-launcher" class="primary" type="button">🚀 一键生成当前平台启动器</button>
-          <button id="btn-reveal-launcher" type="button">📂 打开所在位置</button>
+          <form id="bili-cfg-form" class="cfg-form">
+            <div class="form-grid">
+              <label class="field">
+                <span>高压力线</span>
+                <input id="cfg-max-limit" type="text" placeholder="60%" />
+              </label>
+              <label class="field">
+                <span>紧急触发线</span>
+                <input id="cfg-emergency-limit" type="text" placeholder="85%" />
+              </label>
+              <label class="field">
+                <span>增长触发 (tok)</span>
+                <input id="cfg-nudge-growth" type="number" min="5000" max="500000" step="1000" />
+              </label>
+              <label class="field">
+                <span>最小收益 (tok)</span>
+                <input id="cfg-min-benefit" type="number" min="1000" max="250000" step="1000" />
+              </label>
+            </div>
+
+            <div class="toggle-row compact-toggle">
+              <div class="toggle-meta">
+                <div class="toggle-name">启用外部摘要服务</div>
+                <div class="muted-text">关闭后切回当前主模型自摘要；开启思考模型时建议 outputTokens ≥ 32768</div>
+              </div>
+              <label class="switch" title="切换外部摘要服务">
+                <input id="cfg-ext-enabled" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div id="cfg-ext-fields" class="form-grid">
+              <label class="field">
+                <span>单次超时 (ms)</span>
+                <input id="cfg-target-timeout" type="number" min="5000" max="600000" step="5000" />
+              </label>
+              <label class="field">
+                <span>总超时 (ms)</span>
+                <input id="cfg-total-timeout" type="number" min="5000" max="600000" step="5000" />
+              </label>
+              <label class="field">
+                <span>摘要输出上限 (tok)</span>
+                <input id="cfg-ext-output" type="number" min="1024" max="262144" step="1024" />
+              </label>
+              <label class="field">
+                <span>响应字节上限 (B)</span>
+                <input id="cfg-max-bytes" type="number" min="16384" max="1048576" step="16384" />
+              </label>
+            </div>
+
+            <div class="action-grid">
+              <button id="btn-bili-cfg-save" class="primary" type="submit">💾 保存配置（热生效）</button>
+              <button id="btn-bili-apply-rec" type="button">✨ 一键应用推荐参数</button>
+            </div>
+          </form>
+
+          <div class="sub-block">
+            <div class="sub-label">Antigravity 512K 模型窗口声明</div>
+            <div id="bili-unconfigured-wrap" class="chip-alert" hidden>
+              <div class="muted-text">检测到未声明的活跃模型（点击一键加入 512K）：</div>
+              <div id="bili-unconfigured-list" class="chip-list"></div>
+            </div>
+            <div id="bili-model-chips" class="chip-list"></div>
+            <div class="inline-add">
+              <input id="cfg-new-model" type="text" placeholder="添加模型名，如 gemini-4-neon-xhigh" />
+              <button id="btn-add-model" type="button">+ 512K</button>
+            </div>
+          </div>
+
+          <div class="section-foot">
+            <div class="action-grid">
+              <button id="btn-init-config" type="button">✨ 初始化默认配置</button>
+              <button id="btn-open-config" type="button">⚙️ 打开配置文件</button>
+              <button id="btn-open-log" type="button">📄 查看代理日志</button>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- 4. agy-billion-panel Plugin Self-Updater -->
-      <div class="card settings-section">
-        <div class="section-head">
-          <div>
-            <div class="card-title">agy-billion-panel 插件本体更新</div>
-            <div class="muted-text">自动识别安装模式（Git 仓库 / 开发软链 / 目录拷贝），校验语法后安全更新，不覆盖个人配置。</div>
-          </div>
-        </div>
+      <div class="card settings-section is-collapsed" data-section-id="pluginUpdate">
+        <button type="button" class="settings-head" aria-expanded="false">
+          <span class="settings-head-title">agy-billion-panel 插件本体更新</span>
+          <span class="settings-head-right">
+            <span id="summary-plugin-update" class="badge">检测中</span>
+            <span class="settings-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </span>
+        </button>
+        <div class="settings-body">
+          <div class="section-desc muted-text">自动识别安装模式（Git 仓库 / 开发软链 / 目录拷贝），校验语法后安全更新，不覆盖个人配置。</div>
 
-        <div class="kv-list">
-          <div class="kv-row">
-            <span class="kv-key">当前版本</span>
-            <span id="plugin-current-ver" class="kv-val mono">—</span>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span class="kv-key">当前版本</span>
+              <span id="plugin-current-ver" class="kv-val mono">—</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">远端最新版本</span>
+              <span id="plugin-latest-ver" class="kv-val mono">未检查</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">安装模式</span>
+              <span id="plugin-install-mode" class="kv-val mono">—</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">更新方式</span>
+              <span id="plugin-update-strategy" class="kv-val mono">—</span>
+            </div>
           </div>
-          <div class="kv-row">
-            <span class="kv-key">远端最新版本</span>
-            <span id="plugin-latest-ver" class="kv-val mono">未检查</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">安装模式</span>
-            <span id="plugin-install-mode" class="kv-val mono">—</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">更新方式</span>
-            <span id="plugin-update-strategy" class="kv-val mono">—</span>
-          </div>
-        </div>
 
-        <div id="plugin-block-banner" class="notice warn" hidden></div>
-        <div id="plugin-reload-banner" class="notice warn" hidden>
-          <span>磁盘上的插件版本与当前运行进程不一致，点击「重载插件」或重启 Antigravity 后生效。</span>
-        </div>
-
-        <div class="action-grid">
-          <button id="btn-plugin-check" type="button">🔍 检查插件更新</button>
-          <button id="btn-plugin-update" class="primary" type="button">⬇️ 一键更新插件</button>
-          <button id="btn-plugin-reload" type="button">🔄 重载插件</button>
-          <button id="btn-plugin-changelog" type="button">📋 更新日志</button>
-        </div>
-
-        <div id="plugin-job-box" class="job-box" hidden>
-          <div class="job-head">
-            <span id="plugin-job-status" class="card-title">更新日志</span>
-            <button id="btn-hide-plugin-job" type="button" class="mini-toggle">收起</button>
+          <div id="plugin-block-banner" class="notice warn" hidden></div>
+          <div id="plugin-reload-banner" class="notice warn" hidden>
+            <span>磁盘上的插件版本与当前运行进程不一致，点击「重载插件」或重启 Antigravity 后生效。</span>
           </div>
-          <pre id="plugin-job-logs" class="job-logs"></pre>
+
+          <div class="action-grid">
+            <button id="btn-plugin-check" type="button">🔍 检查插件更新</button>
+            <button id="btn-plugin-update" class="primary" type="button">⬇️ 一键更新插件</button>
+            <button id="btn-plugin-reload" type="button">🔄 重载插件</button>
+            <button id="btn-plugin-changelog" type="button">📋 更新日志</button>
+          </div>
+
+          <div id="plugin-job-box" class="job-box" hidden>
+            <div class="job-head">
+              <span id="plugin-job-status" class="card-title">更新日志</span>
+              <button id="btn-hide-plugin-job" type="button" class="mini-toggle">收起</button>
+            </div>
+            <pre id="plugin-job-logs" class="job-logs"></pre>
+          </div>
         </div>
       </div>
 
-      <!-- 5. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
-      <div class="card settings-section">
-        <div class="section-head">
-          <div>
-            <div class="card-title">Antigravity 压缩配置与防踩坑自检</div>
-            <div id="bili-config-path" class="muted-text mono">~/.config/billion-context/antigravity.json</div>
-          </div>
-        </div>
+      <!-- 5. Billion Context Core Installer / Updater & Proxy Control -->
+      <div class="card settings-section is-collapsed" data-section-id="biliCore">
+        <button type="button" class="settings-head" aria-expanded="false">
+          <span class="settings-head-title">Billion Context 本体安装与更新</span>
+          <span class="settings-head-right">
+            <span id="summary-bili-core" class="badge">检测中</span>
+            <span class="settings-chevron" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </span>
+        </button>
+        <div class="settings-body">
+          <div class="section-desc muted-text">通过 npm 安装或升级 <code>billion-context</code> CLI，并管理 Antigravity 隔离代理实例。</div>
 
-        <div id="bili-cfg-warnings" class="warn-stack" hidden></div>
-
-        <form id="bili-cfg-form" class="cfg-form">
-          <div class="form-grid">
-            <label class="field">
-              <span>高压力线</span>
-              <input id="cfg-max-limit" type="text" placeholder="60%" />
-            </label>
-            <label class="field">
-              <span>紧急触发线</span>
-              <input id="cfg-emergency-limit" type="text" placeholder="85%" />
-            </label>
-            <label class="field">
-              <span>增长触发 (tok)</span>
-              <input id="cfg-nudge-growth" type="number" min="5000" max="500000" step="1000" />
-            </label>
-            <label class="field">
-              <span>最小收益 (tok)</span>
-              <input id="cfg-min-benefit" type="number" min="1000" max="250000" step="1000" />
-            </label>
-          </div>
-
-          <div class="toggle-row compact-toggle">
-            <div class="toggle-meta">
-              <div class="toggle-name">启用外部摘要服务</div>
-              <div class="muted-text">关闭后切回当前主模型自摘要；开启思考模型时建议 outputTokens ≥ 32768</div>
+          <div class="kv-list">
+            <div class="kv-row">
+              <span class="kv-key">本地已安装</span>
+              <span id="bili-installed-ver" class="kv-val mono">—</span>
             </div>
-            <label class="switch" title="切换外部摘要服务">
-              <input id="cfg-ext-enabled" type="checkbox" />
-              <span class="slider"></span>
-            </label>
+            <div class="kv-row">
+              <span class="kv-key">npm 最新版本</span>
+              <span id="bili-latest-ver" class="kv-val mono">未检查</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">代理运行状态</span>
+              <span id="bili-running-state" class="kv-val mono">—</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-key">安装前缀</span>
+              <span id="bili-prefix-val" class="kv-val mono">~/.local</span>
+            </div>
           </div>
 
-          <div id="cfg-ext-fields" class="form-grid">
-            <label class="field">
-              <span>单次超时 (ms)</span>
-              <input id="cfg-target-timeout" type="number" min="5000" max="600000" step="5000" />
-            </label>
-            <label class="field">
-              <span>总超时 (ms)</span>
-              <input id="cfg-total-timeout" type="number" min="5000" max="600000" step="5000" />
-            </label>
-            <label class="field">
-              <span>摘要输出上限 (tok)</span>
-              <input id="cfg-ext-output" type="number" min="1024" max="262144" step="1024" />
-            </label>
-            <label class="field">
-              <span>响应字节上限 (B)</span>
-              <input id="cfg-max-bytes" type="number" min="16384" max="1048576" step="16384" />
-            </label>
+          <div id="bili-restart-banner" class="notice warn" hidden>
+            <span>本地已安装版本与当前运行中的代理版本不一致，重启代理后生效。</span>
           </div>
 
           <div class="action-grid">
-            <button id="btn-bili-cfg-save" class="primary" type="submit">💾 保存配置（热生效）</button>
-            <button id="btn-bili-apply-rec" type="button">✨ 一键应用推荐参数</button>
+            <button id="btn-bili-check" type="button">🔍 检查更新</button>
+            <button id="btn-bili-install" class="primary" type="button">⬇️ 安装 / 更新</button>
+            <button id="btn-proxy-start" type="button">▶ 启动代理</button>
+            <button id="btn-proxy-restart" type="button">🔄 重启代理</button>
+            <button id="btn-proxy-stop" type="button">⏹ 停止代理</button>
           </div>
-        </form>
 
-        <div class="sub-block">
-          <div class="sub-label">Antigravity 512K 模型窗口声明</div>
-          <div id="bili-unconfigured-wrap" class="chip-alert" hidden>
-            <div class="muted-text">检测到未声明的活跃模型（点击一键加入 512K）：</div>
-            <div id="bili-unconfigured-list" class="chip-list"></div>
-          </div>
-          <div id="bili-model-chips" class="chip-list"></div>
-          <div class="inline-add">
-            <input id="cfg-new-model" type="text" placeholder="添加模型名，如 gemini-4-neon-xhigh" />
-            <button id="btn-add-model" type="button">+ 512K</button>
-          </div>
-        </div>
-
-        <div class="section-foot">
-          <div class="action-grid">
-            <button id="btn-init-config" type="button">✨ 初始化默认配置</button>
-            <button id="btn-open-config" type="button">⚙️ 打开配置文件</button>
-            <button id="btn-open-log" type="button">📄 查看代理日志</button>
+          <div id="bili-job-box" class="job-box" hidden>
+            <div class="job-head">
+              <span id="bili-job-status" class="card-title">任务状态</span>
+              <button id="btn-hide-job" type="button" class="mini-toggle">收起</button>
+            </div>
+            <pre id="bili-job-logs" class="job-logs"></pre>
           </div>
         </div>
       </div>

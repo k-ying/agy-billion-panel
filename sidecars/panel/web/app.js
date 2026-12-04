@@ -1,4 +1,25 @@
 (() => {
+const SETTINGS_EXPANDED_KEY = 'agy-bp-settings-expanded-v1';
+
+function loadExpandedSections() {
+  try {
+    const raw = window.localStorage?.getItem(SETTINGS_EXPANDED_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) return new Set(parsed.map((x) => String(x)));
+  } catch {
+    // ignore storage errors in restricted webviews
+  }
+  return new Set();
+}
+
+function saveExpandedSections(expandedSet) {
+  try {
+    window.localStorage?.setItem(SETTINGS_EXPANDED_KEY, JSON.stringify([...expandedSet]));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const state = {
   activeTab: 'overview',
   proxyUrl: 'http://127.0.0.1:18789/__bili/',
@@ -13,7 +34,37 @@ const state = {
   toastTimer: null,
   cfgDirty: false,
   cfgHydrated: false,
+  expandedSections: loadExpandedSections(),
 };
+
+function setSectionExpanded(sectionId, expanded, { persist = true } = {}) {
+  const card = document.querySelector(`.settings-section[data-section-id="${sectionId}"]`);
+  if (!card) return;
+  const isOpen = Boolean(expanded);
+  card.classList.toggle('is-collapsed', !isOpen);
+  const head = card.querySelector('.settings-head');
+  if (head) head.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  if (isOpen) state.expandedSections.add(sectionId);
+  else state.expandedSections.delete(sectionId);
+  if (persist) saveExpandedSections(state.expandedSections);
+}
+
+function applyExpandedSections() {
+  document.querySelectorAll('.settings-section[data-section-id]').forEach((card) => {
+    const id = card.getAttribute('data-section-id');
+    const isOpen = Boolean(id && state.expandedSections.has(id));
+    card.classList.toggle('is-collapsed', !isOpen);
+    const head = card.querySelector('.settings-head');
+    if (head) head.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  });
+}
+
+function setSummaryBadge(id, text, tone = '') {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = text;
+  el.className = tone ? `badge ${tone}` : 'badge';
+}
 
 async function apiPost(url, payload = {}) {
   if (typeof window.sidecar?.fetch !== 'function') {
@@ -228,6 +279,20 @@ function renderBiliManager(info) {
   btnInitConfig.textContent = info.hasAntigravityConfig ? '✨ 默认配置已就绪' : '✨ 初始化默认配置';
   btnInitConfig.disabled = Boolean(info.hasAntigravityConfig);
 
+  if (isRunningJob) {
+    setSummaryBadge('summary-bili-core', '处理中…', 'warn');
+  } else if (!info.installed) {
+    setSummaryBadge('summary-bili-core', '未安装', 'warn');
+  } else if (info.restartRequired) {
+    setSummaryBadge('summary-bili-core', '待重启', 'warn');
+  } else if (info.updateAvailable && info.latestVersion) {
+    setSummaryBadge('summary-bili-core', `可升 v${info.latestVersion}`, 'warn');
+  } else if (info.running) {
+    setSummaryBadge('summary-bili-core', `在线 v${info.runningVersion || info.installedVersion || '?'}`, 'ok');
+  } else {
+    setSummaryBadge('summary-bili-core', '未运行', 'err');
+  }
+
   renderJobBox(info.job);
 }
 
@@ -256,6 +321,14 @@ function renderLauncherCard(info) {
     }
   }
   btnReveal.disabled = !info.exists;
+
+  if (!info.supported) {
+    setSummaryBadge('summary-launcher', '暂不支持');
+  } else if (info.exists) {
+    setSummaryBadge('summary-launcher', '已生成', 'ok');
+  } else {
+    setSummaryBadge('summary-launcher', '未生成', 'warn');
+  }
 }
 
 function renderPluginJobBox(job) {
@@ -345,6 +418,16 @@ function renderPluginUpdater(info) {
     ? '通过 agy CLI 重载插件进程'
     : '未检测到 agy CLI，点击查看手动重载提示';
 
+  if (jobRunning) {
+    setSummaryBadge('summary-plugin-update', '更新中…', 'warn');
+  } else if (info.reloadRequired) {
+    setSummaryBadge('summary-plugin-update', '待重载', 'warn');
+  } else if (info.updateAvailable && info.latestVersion) {
+    setSummaryBadge('summary-plugin-update', `可升 v${info.latestVersion}`, 'warn');
+  } else {
+    setSummaryBadge('summary-plugin-update', `v${info.diskVersion || info.runningVersion || '?'}`, 'ok');
+  }
+
   renderPluginJobBox(info.job);
 }
 
@@ -419,6 +502,19 @@ function renderBiliConfig(cfg, { forceSync = false } = {}) {
       });
     });
   }
+
+  if (!cfg.exists) {
+    setSummaryBadge('summary-bili-config', '未初始化', 'warn');
+  } else if (warnings.length > 0) {
+    setSummaryBadge('summary-bili-config', `${warnings.length} 项告警`, 'warn');
+  } else {
+    const c = cfg.compress || {};
+    setSummaryBadge(
+      'summary-bili-config',
+      `${c.maxContextLimit || '60%'} / ${c.emergencyThresholdPercent || '85%'}`,
+      'ok'
+    );
+  }
 }
 
 async function saveBiliConfigPatch(patch, okToast) {
@@ -475,6 +571,27 @@ function renderOverview(data) {
   document.getElementById('settings-cdp-status').textContent = !sync.cdpPort
     ? `未检测到 CDP端口（${launcherHint}）`
     : `CDP端口 :${sync.cdpPort} · ${pluginSyncLabels}`;
+
+  const companionStates = [
+    { info: plugins.claudeStudio, enabled: Boolean(effective.claudeStudio), hooked: Boolean(sync.claudeStudioHooked) },
+    { info: plugins.usageMonitor, enabled: Boolean(effective.usageMonitor), hooked: Boolean(sync.usageMonitorHooked) },
+  ];
+  const activeCompanions = companionStates.filter((c) => c.info?.installed && c.info?.active);
+  const enabledCompanions = activeCompanions.filter((c) => c.enabled);
+  const hookedCompanions = enabledCompanions.filter((c) => c.hooked);
+  if (activeCompanions.length === 0) {
+    setSummaryBadge('summary-injection', '无可用插件');
+  } else if (enabledCompanions.length === 0) {
+    setSummaryBadge('summary-injection', '已关闭');
+  } else if (!sync.cdpPort) {
+    setSummaryBadge('summary-injection', '等待 CDP', 'warn');
+  } else {
+    setSummaryBadge(
+      'summary-injection',
+      `${hookedCompanions.length}/${enabledCompanions.length} 已同步`,
+      hookedCompanions.length === enabledCompanions.length ? 'ok' : 'warn'
+    );
+  }
 
   if (!data.online) {
     if (biliInfo && !biliInfo.installed) {
@@ -654,7 +771,20 @@ function bindEvents() {
   });
 
   document.getElementById('btn-refresh').addEventListener('click', () => void refresh());
-  document.getElementById('btn-jump-settings').addEventListener('click', () => switchTab('settings'));
+  document.getElementById('btn-jump-settings').addEventListener('click', () => {
+    switchTab('settings');
+    setSectionExpanded('injection', true);
+  });
+
+  document.querySelectorAll('.settings-section[data-section-id] > .settings-head').forEach((head) => {
+    head.addEventListener('click', () => {
+      const card = head.closest('.settings-section');
+      const sectionId = card?.getAttribute('data-section-id');
+      if (!sectionId) return;
+      const isCollapsed = card.classList.contains('is-collapsed');
+      setSectionExpanded(sectionId, isCollapsed);
+    });
+  });
 
   const openWebExternal = async (sessionId = '') => {
     const payload = sessionId ? { sessionId } : {};
@@ -918,6 +1048,7 @@ function bindEvents() {
   });
 }
 
+applyExpandedSections();
 bindEvents();
 void refresh();
 setInterval(() => void refresh(), 5000);

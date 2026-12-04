@@ -82,3 +82,30 @@ test('Settings view exposes cross-platform launcher generator card and AInstall 
   assert.match(ainstall, /create-linux-launcher\.sh/);
   assert.match(ainstall, /Invoke-RestMethod/);
 });
+
+test('Settings view orders the 5 cards as requested and renders them as collapsible sections', () => {
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const css = readFileSync(join(WEB_DIR, 'styles.css'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+
+  const titlesInOrder = [
+    '按需代理与 CDP 独立启动器',
+    '第三方上下文插件注入设置',
+    'Antigravity 压缩配置与防踩坑自检',
+    'agy-billion-panel 插件本体更新',
+    'Billion Context 本体安装与更新',
+  ];
+  let prevIdx = -1;
+  for (const title of titlesInOrder) {
+    const idx = html.indexOf(`<span class="settings-head-title">${title}</span>`);
+    assert.ok(idx > prevIdx, `Expected "${title}" after index ${prevIdx}, got ${idx}`);
+    prevIdx = idx;
+  }
+
+  const collapsedMatches = html.match(/class="card settings-section is-collapsed"/g) || [];
+  assert.equal(collapsedMatches.length, 5);
+  assert.match(css, /\.settings-section\.is-collapsed\s+\.settings-body\s*\{\s*display:\s*none;/);
+  assert.match(css, /\.settings-section\.is-collapsed\s+\.settings-chevron\s*\{\s*transform:\s*rotate\(-90deg\);/);
+  assert.match(js, /function setSectionExpanded\(/);
+  assert.match(js, /SETTINGS_EXPANDED_KEY/);
+});

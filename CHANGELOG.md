@@ -4,6 +4,19 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-04
+
+### Changed
+- **Reordered & Collapsible Accordion Settings Cards (`⚙️ Settings`)**:
+  - Reordered Settings cards by typical workflow frequency:
+    1. **按需代理与 CDP 独立启动器**
+    2. **第三方上下文插件注入设置**
+    3. **Antigravity 压缩配置与防踩坑自检**
+    4. **agy-billion-panel 插件本体更新**
+    5. **Billion Context 本体安装与更新**
+  - Converted all 5 cards into Claude Studio–style collapsible accordion cards (collapsed by default) with a live summary status badge on each header (`已生成` / `2/2 已同步` / `60% / 85%` / `v1.5.1` / `在线 v0.1.218`) and animated chevron, persisting expanded state in `localStorage`.
+  - Clicking the quick ⚙️ button on the Overview sync card automatically jumps to Settings and expands **第三方上下文插件注入设置**.
+
 ## [1.5.0] - 2026-12-04
 
 ### Added

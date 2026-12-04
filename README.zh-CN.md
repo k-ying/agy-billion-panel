@@ -239,7 +239,7 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（41 项）
+npm test           # 运行 Node 原生单元测试（42 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 

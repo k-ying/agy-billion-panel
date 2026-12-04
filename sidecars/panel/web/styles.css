@@ -399,12 +399,87 @@ iframe {
   background: var(--page-bg);
 }
 
-/* Settings Tab */
-.settings-section {
-  margin-bottom: 10px;
+/* Settings Tab — Collapsible Accordion Cards */
+.card.settings-section {
+  padding: 0;
+  margin-bottom: 8px;
+  overflow: hidden;
 }
 
-.section-head {
+button.settings-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+button.settings-head:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border-color: transparent;
+}
+
+button.settings-head:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.settings-head-title {
+  min-width: 0;
+  flex: 1;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.settings-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.settings-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  color: var(--ink-muted);
+  opacity: 0.78;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s ease, opacity 0.14s ease;
+  flex-shrink: 0;
+}
+
+button.settings-head:hover .settings-chevron {
+  color: var(--ink);
+  opacity: 1;
+}
+
+.settings-section.is-collapsed .settings-chevron {
+  transform: rotate(-90deg);
+}
+
+.settings-body {
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-section.is-collapsed .settings-body {
+  display: none;
+}
+
+.section-desc {
+  margin-top: 0;
   margin-bottom: 10px;
 }
 
@@ -461,6 +536,7 @@ iframe {
   padding: 1px 6px;
   border-radius: 999px;
   font-weight: 500;
+  white-space: nowrap;
   background: var(--track);
   color: var(--ink-muted);
 }
@@ -473,6 +549,11 @@ iframe {
 .badge.warn {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+.badge.err {
+  background: var(--err-soft);
+  color: var(--err);
 }
 
 /* Toggle Switch */

@@ -239,7 +239,7 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (41 tests)
+npm test           # Run built-in node:test unit suite (42 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 
