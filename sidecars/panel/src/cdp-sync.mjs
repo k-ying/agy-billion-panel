@@ -4,7 +4,7 @@ import { loadSettings, resolvePaths } from './config.mjs';
 import { detectCompanionPlugins, resolveEffectiveInjection } from './plugin-detector.mjs';
 import { resolveDisplayContextTokens } from './session-service.mjs';
 
-export const HOOK_VERSION = 3;
+export const HOOK_VERSION = 4;
 const LOCK_STALE_MS = 15_000;
 const SYNC_INTERVAL_MS = 2500;
 const PLUGIN_DETECT_TTL_MS = 5000;
@@ -258,34 +258,82 @@ export function buildTargetEvalScript(
                   res.contextPct = win > 0 ? Math.min(100, (used / win) * 100) : 0;
                   res.contextRemainingPct = win > 0 ? Math.max(0, Math.min(100, (res.contextRemaining / win) * 100)) : 100;
 
-                  const sys = Number(res.sysTokens || 0);
-                  const tools = Number(res.toolsTokens || 0);
-                  const msg = Number(res.msgTokens || 0);
-                  if (sys + tools + msg > used) {
-                    if (sys + tools <= used) {
-                      const targetMsg = Math.max(0, used - sys - tools);
-                      const ratio = msg > 0 ? targetMsg / msg : 0;
-                      res.msgTokens = targetMsg;
-                      res.userMsgTokens = Math.round(Number(res.userMsgTokens || 0) * ratio);
-                      res.botMsgTokens = Math.round(Number(res.botMsgTokens || 0) * ratio);
-                      res.toolIoTokens = Math.max(0, targetMsg - res.userMsgTokens - res.botMsgTokens);
-                      if (Array.isArray(res.msgChildren)) {
-                        res.msgChildren = res.msgChildren.map((c) => ({
+                  const rawSys = Number(res.sysTokens || 0);
+                  const rawTools = Number(res.toolsTokens || 0);
+                  const rawToolRes = Number(res.toolResultsTokens ?? res.toolIoTokens ?? 0);
+                  const rawChat = Number(
+                    res.chatMsgTokens != null
+                      ? res.chatMsgTokens
+                      : Math.max(0, Number(res.msgTokens || 0) - rawToolRes)
+                  );
+                  const rawDynamic = rawChat + rawToolRes;
+                  const rawMsg = Math.max(Number(res.msgTokens || 0), rawDynamic);
+                  const scaleChildren = (arr, ratio) =>
+                    Array.isArray(arr)
+                      ? arr.map((c) => ({
                           ...c,
                           tokens: Math.round(Number(c?.tokens || 0) * ratio),
-                        }));
+                        }))
+                      : arr;
+
+                  if (rawSys + rawTools + rawMsg > used) {
+                    const applyDynamicScaling = (targetMsg) => {
+                      const dynamicRatio =
+                        rawDynamic > 0 ? targetMsg / rawDynamic : rawMsg > 0 ? targetMsg / rawMsg : 0;
+                      const scaledToolRes =
+                        rawDynamic > 0 ? Math.round(targetMsg * (rawToolRes / rawDynamic)) : 0;
+                      const scaledChat = Math.max(0, targetMsg - scaledToolRes);
+                      const toolResRatio = rawToolRes > 0 ? scaledToolRes / rawToolRes : dynamicRatio;
+                      const rawUser = Number(res.userMsgTokens || 0);
+                      const rawBot = Number(res.botMsgTokens || 0);
+                      const uBotSum = rawUser + rawBot;
+
+                      res.msgTokens = targetMsg;
+                      res.chatMsgTokens = scaledChat;
+                      res.toolResultsTokens = scaledToolRes;
+                      res.toolIoTokens = scaledToolRes;
+                      res.userMsgTokens = uBotSum > 0 ? Math.round(scaledChat * (rawUser / uBotSum)) : 0;
+                      res.botMsgTokens = Math.max(0, scaledChat - res.userMsgTokens);
+                      if (Array.isArray(res.msgChildren)) {
+                        res.msgChildren = scaleChildren(res.msgChildren, dynamicRatio);
+                        res.topSteps = [...res.msgChildren]
+                          .sort((a, b) => Number(b?.tokens || 0) - Number(a?.tokens || 0))
+                          .slice(0, 10);
+                      } else if (Array.isArray(res.topSteps)) {
+                        res.topSteps = scaleChildren(res.topSteps, toolResRatio);
                       }
+                      if (Array.isArray(res.toolBreakdown)) {
+                        res.toolBreakdown = scaleChildren(res.toolBreakdown, toolResRatio);
+                      }
+                    };
+
+                    if (rawSys + rawTools <= used) {
+                      applyDynamicScaling(Math.max(0, used - rawSys - rawTools));
                     } else {
-                      const sumAll = sys + tools + msg || 1;
+                      const sumAll = rawSys + rawTools + rawMsg || 1;
                       const scale = used / sumAll;
-                      res.sysTokens = Math.round(sys * scale);
-                      res.toolsTokens = Math.round(tools * scale);
-                      res.msgTokens = Math.max(0, used - res.sysTokens - res.toolsTokens);
+                      res.sysTokens = Math.round(rawSys * scale);
+                      res.toolsTokens = Math.round(rawTools * scale);
+                      if (Array.isArray(res.sysChildren)) {
+                        res.sysChildren = scaleChildren(res.sysChildren, scale);
+                      }
+                      if (Array.isArray(res.toolsChildren)) {
+                        res.toolsChildren = scaleChildren(res.toolsChildren, scale);
+                      }
+                      applyDynamicScaling(Math.max(0, used - res.sysTokens - res.toolsTokens));
                     }
+                  } else {
+                    res.chatMsgTokens = rawChat;
+                    res.toolResultsTokens = rawToolRes;
+                    res.toolIoTokens = rawToolRes;
                   }
                   res.overheadTokens = Math.max(
                     0,
-                    used - Number(res.sysTokens || 0) - Number(res.toolsTokens || 0) - Number(res.msgTokens || 0)
+                    used -
+                      Number(res.sysTokens || 0) -
+                      Number(res.toolsTokens || 0) -
+                      Number(res.chatMsgTokens || 0) -
+                      Number(res.toolResultsTokens || 0)
                   );
                   res.__biliSynced = true;
                   res.__biliSavedTokens = Number(b.tokensSaved || 0);

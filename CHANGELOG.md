@@ -4,6 +4,14 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.4] - 2026-12-04
+
+### Fixed
+- **Fixed Claude Studio Context Breakdown & Stacked Bar Mismatch (`HOOK_VERSION = 4`)**:
+  - Previously, the CDP hook on `__agCsUsageCore.analyzeActiveConversation()` patched `contextUsed` / `msgTokens` / `toolIoTokens`, but did not scale `chatMsgTokens`, `toolResultsTokens`, `topSteps`, or `toolBreakdown`—the exact fields Claude Studio renders in its stacked progress bar, **"上下文窗口构成明细"** rows, and **Tools/Agents** leaderboard. This caused the outer hero metric to show the real compressed usage (e.g. `102.9K / 512.0K`) while the breakdown rows still showed uncompressed values (e.g. `436.5K` / `548.7K`) and a 100%-filled bar.
+  - Updated `sidecars/panel/src/cdp-sync.mjs` to proportionally scale `chatMsgTokens`, `toolResultsTokens`, `toolIoTokens`, `userMsgTokens`, `botMsgTokens`, `msgChildren`, `topSteps`, `toolBreakdown` (and `sysChildren` / `toolsChildren` when needed) while guaranteeing `sysTokens + toolsTokens + chatMsgTokens + toolResultsTokens + overheadTokens === contextUsed`.
+  - Added regression test in `tests/cdp-sync.test.mjs`.
+
 ## [1.3.3] - 2026-12-03
 
 ### Changed

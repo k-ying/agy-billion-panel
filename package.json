@@ -1,6 +1,6 @@
 {
   "name": "agy-billion-panel",
-  "version": "1.3.3",
+  "version": "1.3.4",
   "private": true,
   "type": "module",
   "description": "Antigravity sidecar plugin for billion-context (bili) with built-in installer/updater, isolated proxy controls, and optional zero-patch CDP context sync for Claude Studio and Usage Monitor.",

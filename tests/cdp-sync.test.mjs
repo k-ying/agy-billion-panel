@@ -195,3 +195,81 @@ test('buildTargetEvalScript wraps and unwraps usage-monitor sidecar iframe fetch
   const rawData = await rawResp.json();
   assert.equal(rawData.activeConversation.context.totalTokens, 410000);
 });
+
+test('Claude Studio patch scales chatMsgTokens, toolResultsTokens, topSteps, and toolBreakdown coherently', () => {
+  const origAnalyze = () => ({
+    cascadeId: 'conv-detail',
+    maxContextTokens: 512000,
+    contextUsed: 1006800,
+    contextRemaining: 0,
+    contextPct: 100,
+    contextRemainingPct: 0,
+    sysTokens: 12000,
+    toolsTokens: 9600,
+    msgTokens: 985200,
+    chatMsgTokens: 436500,
+    toolResultsTokens: 548700,
+    userMsgTokens: 36500,
+    botMsgTokens: 400000,
+    toolIoTokens: 548700,
+    overheadTokens: 0,
+    msgChildren: [
+      { name: '1: run_command', label: 'run_command', tokens: 300000 },
+      { name: '2: read_file', label: 'read_file', tokens: 248700 },
+    ],
+    topSteps: [
+      { name: '1: run_command', label: 'run_command', tokens: 300000 },
+      { name: '2: read_file', label: 'read_file', tokens: 248700 },
+    ],
+    toolBreakdown: [
+      { name: 'run_command', count: 12, tokens: 300000 },
+      { name: 'read_file', count: 8, tokens: 248700 },
+    ],
+  });
+
+  const sandbox = {
+    window: { fetch: async () => ({}) },
+    Headers,
+    Response,
+    __agCsUsageCore: { analyzeActiveConversation: origAnalyze },
+  };
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+
+  const sessions = {
+    'conv-detail': {
+      id: 'conv-detail',
+      contextTokens: 102900,
+      contextWindow: 512000,
+      tokensSaved: 800000,
+      blocks: 6,
+    },
+  };
+
+  const res = vm.runInContext(
+    buildTargetEvalScript(sessions, 'main', {
+      enableClaudeStudio: true,
+      enableUsageMonitor: false,
+    }),
+    ctx
+  );
+  assert.equal(res.studioHooked, true);
+
+  const out = ctx.__agCsUsageCore.analyzeActiveConversation({}, { cascadeId: 'conv-detail' });
+  assert.equal(out.contextUsed, 102900);
+  assert.equal(out.contextRemaining, 409100);
+  assert.equal(out.sysTokens, 12000);
+  assert.equal(out.toolsTokens, 9600);
+  assert.equal(out.msgTokens, 81300);
+  assert.equal(out.chatMsgTokens + out.toolResultsTokens, 81300);
+  assert.equal(out.toolResultsTokens, out.toolIoTokens);
+  assert.equal(
+    out.sysTokens + out.toolsTokens + out.chatMsgTokens + out.toolResultsTokens + out.overheadTokens,
+    out.contextUsed
+  );
+  // Proportions preserved: toolResultsTokens (~45.3K) > chatMsgTokens (~36.0K), both far below 102.9K
+  assert.ok(out.chatMsgTokens > 30000 && out.chatMsgTokens < 42000);
+  assert.ok(out.toolResultsTokens > 40000 && out.toolResultsTokens < 50000);
+  assert.ok(out.topSteps[0].tokens < 30000);
+  assert.ok(out.toolBreakdown[0].tokens < 30000);
+});
