@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,6 +6,8 @@ import { patchBiliConfig, readBiliConfigSummary } from './src/bili-config-servic
 import { createBiliManager } from './src/bili-manager.mjs';
 import { startCdpSync } from './src/cdp-sync.mjs';
 import { loadSettings, PLUGIN_ID, PLUGIN_VERSION, resolvePaths, saveSettings } from './src/config.mjs';
+import { createLauncherService } from './src/launcher-service.mjs';
+import { getPlatformLauncherHint, openExternalTarget } from './src/platform-utils.mjs';
 import { detectCompanionPlugins, resolveEffectiveInjection } from './src/plugin-detector.mjs';
 import { createPluginUpdater } from './src/plugin-updater.mjs';
 import { fetchBiliOverview } from './src/session-service.mjs';
@@ -18,25 +19,6 @@ const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate',
   'Referrer-Policy': 'no-referrer',
 };
-
-function openExternalTarget(target, { reveal = false } = {}) {
-  return new Promise((resolveOpen) => {
-    let cmd = '/usr/bin/open';
-    let args = reveal ? ['-R', target] : [target];
-
-    if (process.platform === 'linux') {
-      cmd = 'xdg-open';
-      args = [reveal ? dirname(target) : target];
-    } else if (process.platform === 'win32') {
-      cmd = 'cmd.exe';
-      args = reveal ? ['/c', 'explorer', `/select,${target}`] : ['/c', 'start', '', target];
-    }
-
-    execFile(cmd, args, { timeout: 5000 }, (err) => {
-      resolveOpen(err ? { ok: false, error: err.message } : { ok: true });
-    });
-  });
-}
 
 function serveWebAsset(filename, contentType) {
   const fullPath = join(WEB_DIR, filename);
@@ -52,6 +34,7 @@ const app = new SidecarApp();
 const cdpSync = startCdpSync();
 const biliManager = createBiliManager({ getSettings: () => loadSettings() });
 const pluginUpdater = createPluginUpdater({ runningVersion: PLUGIN_VERSION });
+const launcherService = createLauncherService({ getSettings: () => loadSettings() });
 
 app.page('/', () => serveWebAsset('index.html', 'text/html; charset=utf-8'));
 app.page('/styles.css', () => serveWebAsset('styles.css', 'text/css; charset=utf-8'));
@@ -73,9 +56,12 @@ app.api('/api/overview', async () => {
     configPath: paths.biliConfigPath,
     liveSessions: overview.sessions,
   });
+  const launcherInfo = launcherService.getInfo();
 
   return {
     ...overview,
+    platform: process.platform,
+    launcherHint: getPlatformLauncherHint(process.platform),
     plugin: { id: PLUGIN_ID, version: PLUGIN_VERSION },
     settings,
     plugins,
@@ -84,6 +70,7 @@ app.api('/api/overview', async () => {
     biliInfo,
     biliConfig,
     pluginUpdate,
+    launcherInfo,
   };
 }, 'POST');
 
@@ -236,6 +223,13 @@ app.api('/api/plugin/changelog', async () => {
   return openExternalTarget(info.changelogUrl);
 }, 'POST');
 
+app.api('/api/launcher/info', async () => ({
+  ok: true,
+  info: launcherService.getInfo(),
+}), 'POST');
+
+app.api('/api/launcher/create', async () => launcherService.createLauncher(), 'POST');
+
 app.api('/api/open-web', async (data) => {
   const settings = loadSettings();
   const paths = resolvePaths({ settings });
@@ -264,6 +258,18 @@ app.api('/api/open-file', async (data) => {
       return { ok: false, error: '未找到日志文件（代理尚未产生日志）。' };
     }
     return openExternalTarget(paths.biliLogPath, { reveal: true });
+  }
+  if (kind === 'launcher') {
+    const info = launcherService.getInfo();
+    const target = existsSync(info.primaryPath)
+      ? info.primaryPath
+      : info.secondaryPath && existsSync(info.secondaryPath)
+        ? info.secondaryPath
+        : '';
+    if (!target) {
+      return { ok: false, error: '尚未生成启动器，请先点击「一键生成当前平台启动器」。' };
+    }
+    return openExternalTarget(target, { reveal: true });
   }
   return { ok: false, error: 'Unknown file target' };
 }, 'POST');

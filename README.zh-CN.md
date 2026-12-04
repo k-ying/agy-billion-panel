@@ -30,7 +30,7 @@
 
 ## AI 一键安装
 
-直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS 启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
+直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS / Windows / Linux 独立按需启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
 
 ```text
 请帮我为当前电脑的 Google Antigravity 安装并配置 agy-billion-panel 插件（https://github.com/k-ying/agy-billion-panel.git）和依赖的 billion-context 代理，具体参照 agy-billion-panel 仓库下的 AInstall.md 文档。
@@ -54,24 +54,36 @@
 curl -fsSL https://raw.githubusercontent.com/k-ying/agy-billion-panel/main/install.sh | bash
 ```
 
+**Windows (PowerShell)：**
+```powershell
+irm https://raw.githubusercontent.com/k-ying/agy-billion-panel/main/install.ps1 | iex
+```
+
 > [!TIP]
-> **在 Antigravity 中启用：** 打开 **Customizations → Installed** 确认 **`agy-billion-panel`** 已启用，随后在右侧辅助栏打开 **`agy-billion-panel`**。进入 **⚙️ 设置** 即可一键安装/更新 `billion-context`（`bili`）、生成推荐配置，以及开关第三方上下文插件同步。
+> **在 Antigravity 中启用：** 打开 **Customizations → Installed** 确认 **`agy-billion-panel`** 已启用，随后在右侧辅助栏打开 **`agy-billion-panel`**。进入 **⚙️ 设置** 即可一键安装/更新 `billion-context`（`bili`）、**一键生成当前平台启动器**、生成推荐配置，以及开关第三方上下文插件同步。
 >
-> **macOS 按需启动器（可选）：** 运行 `./scripts/create-macos-launcher.sh` 生成 `~/Applications/Antigravity (CDP).app`。启动时自动拉起隔离的 `bili` 代理（`:18789`）并注入 `CLOUD_CODE_URL` 与 `--remote-debugging-port=0`，退出 Antigravity 后自动关闭 `bili`（不装常驻 LaunchAgent）。
+> **三平台独立按需 CDP 启动器（macOS / Windows / Linux）：** 在 **⚙️ 设置** 中点击 **🚀 一键生成当前平台启动器**（或运行 `./scripts/create-macos-launcher.sh`、`./scripts/create-linux-launcher.sh`、`.\scripts\create-windows-launcher.ps1`）。它将生成独立的 `Antigravity (CDP)` 快捷方式（不修改原安装快捷方式）：启动时自动拉起隔离的 `bili` 代理（`:18789`）并注入 `CLOUD_CODE_URL` 与 `--remote-debugging-port=0`，退出 Antigravity 后自动关闭 `bili`。
 
 <details>
-<summary>更多安装方式（本地克隆、开发软链 <code>--link</code>、Windows / macOS / Linux 直接克隆、<code>agy</code> CLI）</summary>
+<summary>更多安装方式（本地克隆、开发软链/Junction <code>--link</code>、直接克隆、<code>agy</code> CLI）</summary>
 
 #### 本地克隆（拷贝安装或开发软链）
 ```bash
+# macOS / Linux
 git clone https://github.com/k-ying/agy-billion-panel.git
 cd agy-billion-panel
 
-# 标准拷贝安装到 ~/.gemini/config/plugins/agy-billion-panel
-./install.sh
+./install.sh         # 标准拷贝安装
+./install.sh --link  # 开发模式软链安装
+```
 
-# 或开发模式软链安装（改仓库源码即时生效）
-./install.sh --link
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/k-ying/agy-billion-panel.git
+cd agy-billion-panel
+
+powershell -ExecutionPolicy Bypass -File .\install.ps1        # 标准拷贝安装
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Link  # 开发模式软链（无管理员权限时自动降级为 Junction）
 ```
 
 #### 直接克隆到 Antigravity 插件目录
@@ -125,12 +137,13 @@ agy plugin enable agy-billion-panel
 | **插件清单** | [`plugin.json`](plugin.json) | Antigravity 官方插件清单（`agy-billion-panel`），通过 `agy plugin validate --strict` |
 | **辅助栏 Sidecar 服务** | [`sidecars/panel/main.mjs`](sidecars/panel/main.mjs) | 驱动「概览 / 内嵌控制台 / 设置」三栏视图与本地受保护 JSON API |
 | **零工具 MCP 守护** | [`mcp_config.json`](mcp_config.json) → [`sidecars/panel/mcp-keeper.mjs`](sidecars/panel/mcp-keeper.mjs) | 轻量 stdio MCP 进程，即使未打开侧栏也能在后台持续保持 CDP 同步 |
-| **CDP 真实上下文桥接** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | 单主锁协调，读取 `contextBest` 实现防闪跳、可逆还原（`__biliOrig`）的运行时同步 |
-| **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`、检测漏配模型与外部思考模型输出预算 |
-| **内置 `bili` 管理器** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | 检查 npm 最新版、非阻塞安装更新（`~/.local`）以及 `inFlight` 安全的代理启停 |
-| **插件本体自更新器** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | 按安装模式自动分流更新（Git 快进保护 / 拷贝模式源码包预检安全替换）+ 一键 CLI 重载 |
+| **跨平台运行时工具** | [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) | Windows `.cmd` 安全调用（`ComSpec` / `npm-cli.js`）、Windows 平铺 npm 布局解析、大小写无关 `PATH` 与三平台文件/链接打开器 |
+| **CDP 真实上下文桥接** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | 单主锁协调，多路径端口探测 + `/json/version` 验活与负缓存，读取 `contextBest` 实现防闪跳、可逆还原（`__biliOrig`）同步 |
+| **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`（含 Windows 锁冲突回退）、检测漏配模型与外部思考模型输出预算 |
+| **内置 `bili` 管理器** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | 跨平台检查 npm 最新版、非阻塞安装更新（`~/.local`）、统一 `node <入口>` 启停与 `inFlight` 安全重启 |
+| **插件本体自更新器** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | 按安装模式分流更新（Git 快进保护 / POSIX `.tar.gz` 或 Windows PowerShell `.zip` 原地安全合并替换）+ 一键 CLI 重载 |
 | **伴生插件检测器** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | 实时检测 `agy-claude-studio` 与 `usage-monitor` 的安装及启用状态 |
-| **macOS 按需启动器** | [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh) | 生成 `~/Applications/Antigravity (CDP).app`，随宿主按需启停 `bili` |
+| **三平台独立启动器** | [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) → `scripts/create-*-launcher.*` | 设置页一键生成 macOS（`.app`）、Windows（无黑框独立 `.lnk`）、Linux（`.desktop` + `~/.local/bin/antigravity-cdp`）启动器 |
 
 ---
 
@@ -153,9 +166,9 @@ agy plugin enable agy-billion-panel
 
 | 安装模式 | 识别特征 | 更新策略 | 安全防线 |
 | :--- | :--- | :--- | :--- |
-| **Git 仓库安装**（远程 `install.sh` / `git clone`） | 插件目录自带 `.git` | `git fetch` + `git pull --ff-only` + `node --check` | 兼容 `install.sh` 的 `--depth 1` 浅克隆；拦截脏工作区与本地分叉提交 |
-| **Git 开发软链**（`./install.sh --link`） | 软链指向本地 `.git` 仓库 | `git fetch` + `git pull --ff-only` + `node --check` | 检测到未提交改动或非主分支时自动锁定更新，防止覆盖开发代码 |
-| **目录拷贝安装**（本地 `./install.sh` / 手动解压） | 目录中无 `.git` | 下载 GitHub 源码包 → 临时目录解压 → `node --check` 预检 → 可回滚安全替换 | 语法异常在替换前直接拦截，绝不破坏现网插件；不动 `~/.gemini/antigravity/plugin_data/` 个人配置 |
+| **Git 仓库安装**（`install.sh` / `install.ps1` / `git clone`） | 插件目录自带 `.git` | `git fetch` + `git pull --ff-only` + `node --check` | 兼容 `--depth 1` 浅克隆；拦截脏工作区与本地分叉提交 |
+| **Git 开发软链 / Junction**（`--link` / `-Link`） | 软链或 Windows 目录联接指向 `.git` 仓库 | `git fetch` + `git pull --ff-only` + `node --check` | 检测到未提交改动或非主分支时自动锁定更新，防止覆盖开发代码 |
+| **目录拷贝安装**（本地拷贝 / 手动解压） | 目录中无 `.git` | 下载 GitHub 源码包（POSIX `.tar.gz` / Windows PowerShell `.zip`）→ 临时目录解压 → `node --check` 预检 → 原地逐文件安全合并替换 | 规避 Windows 侧栏 CWD 占用导致的 `EBUSY`；语法异常提前拦截；不动个人配置 |
 
 更新完成后若磁盘版本与当前运行进程不一致，卡片会自动弹出横幅提示，点击 **🔄 重载插件**（调用 `agy plugin disable && enable`）或重启 Antigravity 即可生效。
 
@@ -226,7 +239,7 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（31 项）
+npm test           # 运行 Node 原生单元测试（41 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 

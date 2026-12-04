@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolvePaths } from './config.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -84,18 +85,19 @@ function scanPluginDirectories(roots) {
   return found;
 }
 
-export function detectCompanionPlugins({ pluginRoots, configJsonPath, homeDir = homedir() } = {}) {
+export function detectCompanionPlugins({ pluginRoots, configJsonPath, homeDir = homedir(), env = process.env } = {}) {
   const defaultSiblingRoot = resolve(__dirname, '..', '..', '..', '..');
+  const resolved = resolvePaths({ homeDir, env });
   const roots =
     Array.isArray(pluginRoots) && pluginRoots.length > 0
       ? pluginRoots
       : [
-          join(homeDir, '.gemini', 'config', 'plugins'),
-          join(homeDir, '.gemini', 'antigravity', 'plugins'),
+          resolved.geminiPluginsDir,
+          join(resolved.geminiBaseDir, 'antigravity', 'plugins'),
           defaultSiblingRoot,
         ];
 
-  const cfgPath = configJsonPath ?? join(homeDir, '.gemini', 'config', 'config.json');
+  const cfgPath = configJsonPath ?? resolved.geminiConfigPath;
   const disabledSet = readDisabledPluginMap(cfgPath);
   const discovered = scanPluginDirectories(roots);
 

@@ -4,6 +4,25 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.0] - 2026-12-04
+
+### Added
+- **Full Windows & Linux Support (Installers, Independent On-Demand Launchers & Settings Button)**:
+  - Added [`install.ps1`](install.ps1) for Windows PowerShell (`irm .../install.ps1 | iex`, copy mode, `-Link` with automatic directory Junction fallback when Developer Mode/admin is absent, and GitHub ZIP fallback when `git` is absent); aligned [`install.sh`](install.sh) copy bundle list and added Node.js `>= 20` pre-flight check.
+  - Added [`scripts/create-windows-launcher.ps1`](scripts/create-windows-launcher.ps1) to generate independent Desktop & Start Menu `Antigravity (CDP).lnk` shortcuts (without modifying original shortcuts), backed by a zero-flash hidden launcher (`wscript.exe` + Node helper) that starts isolated `bili` on demand, sets `CLOUD_CODE_URL` + `--remote-debugging-port=0`, and stops `bili` when Antigravity exits.
+  - Added [`scripts/create-linux-launcher.sh`](scripts/create-linux-launcher.sh) to generate `~/.local/bin/antigravity-cdp` and `~/.local/share/applications/antigravity-cdp.desktop` with AppImage mount-env cleanup and exit watcher.
+  - Added [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs), backend routes (`/api/launcher/info`, `/api/launcher/create`, `/api/open-file` `kind: 'launcher'`), and a new **「按需代理与 CDP 独立启动器」** card in **⚙️ Settings** with a one-click **「🚀 一键生成当前平台启动器」** button.
+  - Added [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) centralizing cross-platform `PATH` merging, `.cmd`/`.bat` safe invocation (`ComSpec /d /s /c` + `windowsHide: true`, plus `npm-cli.js` direct Node execution), flat Windows `npm --prefix` package discovery, and cross-OS external URL/file opening.
+  - Upgraded [`AInstall.md`](AInstall.md), [`README.md`](README.md), and [`README.zh-CN.md`](README.zh-CN.md) for macOS, Linux, and Windows PowerShell, and expanded GitHub Actions CI to a 3-OS matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`).
+
+### Fixed
+- **Windows `spawn EINVAL` & Flat npm Prefix Bugs**: Resolved Node.js CVE-2024-27980 `EINVAL` failures when spawning `.cmd` shims (`npm.cmd`, `bili.cmd`, `agy.cmd`), switched `bili` startup/version probing to run `node <dist/index.js>` directly (accurate PID + zero CMD window flash), and handled Windows flat `<prefix>\node_modules\billion-context` layout.
+- **Windows Self-Updater `EBUSY` & GNU `tar` Drive-Colon Failure**: Copy-mode updates now use PowerShell `.zip` extraction on Windows (avoiding Git Bash GNU `tar` misinterpreting `C:\`) and perform in-place recursive file merges with rollback backup instead of deleting the active `sidecars/panel` CWD.
+- **Cross-Platform CDP Discovery, Atomic Writes & External Openers**:
+  - Expanded `DevToolsActivePort` discovery across `Antigravity` / `Antigravity IDE` / `%LOCALAPPDATA%` / `AG_CDP_PORT`, added `browserWsPath` + `/json/version` liveness verification with a 15s stale-port negative cache, and extended main-page URL matching to `localhost`, `[::1]`, and `file://`.
+  - Respect `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `ANTIGRAVITY_GEMINI_DIR`, and `AGY_BILLION_PANEL_PLUGIN_DATA` consistently with `billion-context`.
+  - Added Windows `EPERM`/`EBUSY` retry + direct-write fallback in `writeJsonAtomic()`, guarded `fs.watch` against Linux `ENOSPC` inotify exhaustion, fixed Linux `xdg-open` 5s pipe-hang timeout (with WSL `wslview` support), and replaced Windows `cmd /c start` (which broke on `&` URLs) with hidden PowerShell `Start-Process` / `explorer.exe /select`.
+
 ## [1.4.0] - 2026-12-04
 
 ### Added

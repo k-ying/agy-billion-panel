@@ -63,3 +63,22 @@ test('Settings view exposes mode-aware plugin self-updater card and backend rout
   assert.match(mainJs, /app\.api\('\/api\/plugin\/update'/);
   assert.match(mainJs, /app\.api\('\/api\/plugin\/reload'/);
 });
+
+test('Settings view exposes cross-platform launcher generator card and AInstall covers Win/Linux', () => {
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  const ainstall = readFileSync(join(REPO_ROOT, 'AInstall.md'), 'utf8');
+
+  assert.match(html, /按需代理与 CDP 独立启动器/);
+  assert.match(html, /id="btn-create-launcher"/);
+  assert.match(html, /id="btn-reveal-launcher"/);
+  assert.match(js, /\/api\/launcher\/create/);
+  assert.match(js, /data\.launcherHint/);
+  assert.match(mainJs, /app\.api\('\/api\/launcher\/create'/);
+  assert.match(mainJs, /app\.api\('\/api\/launcher\/info'/);
+  assert.match(ainstall, /install\.ps1/);
+  assert.match(ainstall, /create-windows-launcher\.ps1/);
+  assert.match(ainstall, /create-linux-launcher\.sh/);
+  assert.match(ainstall, /Invoke-RestMethod/);
+});

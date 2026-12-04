@@ -30,7 +30,7 @@ English · [简体中文](README.zh-CN.md) · [AI Install](#ai-assisted-one-clic
 
 ## AI-Assisted One-Click Setup
 
-Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, macOS launcher), then install and configure everything automatically with all anti-pitfall guardrails applied:
+Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, on-demand CDP launcher for macOS / Windows / Linux), then install and configure everything automatically with all anti-pitfall guardrails applied:
 
 ```text
 Please install and configure the agy-billion-panel plugin (https://github.com/k-ying/agy-billion-panel.git) and its billion-context proxy dependency for Google Antigravity on this machine. Follow AInstall.md in the repository: first ask me to choose the installation options interactively, then complete the setup automatically.
@@ -54,24 +54,36 @@ Installs the plugin to `~/.gemini/config/plugins/agy-billion-panel` and automati
 curl -fsSL https://raw.githubusercontent.com/k-ying/agy-billion-panel/main/install.sh | bash
 ```
 
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/k-ying/agy-billion-panel/main/install.ps1 | iex
+```
+
 > [!TIP]
-> **Activating in Antigravity:** Open **Customizations → Installed**, confirm **`agy-billion-panel`** is enabled, then open **`agy-billion-panel`** in the auxiliary sidebar. From **⚙️ Settings**, you can install/update `billion-context` (`bili`), initialize `antigravity.json`, and toggle companion plugin sync.
+> **Activating in Antigravity:** Open **Customizations → Installed**, confirm **`agy-billion-panel`** is enabled, then open **`agy-billion-panel`** in the auxiliary sidebar. From **⚙️ Settings**, you can install/update `billion-context` (`bili`), **generate the on-demand CDP launcher in 1 click**, initialize `antigravity.json`, and toggle companion plugin sync.
 >
-> **macOS On-Demand CDP Launcher (Optional):** Run `./scripts/create-macos-launcher.sh` to create `~/Applications/Antigravity (CDP).app`. It starts the isolated `bili` proxy (`:18789`) on demand with `CLOUD_CODE_URL` + `--remote-debugging-port=0`, and automatically shuts `bili` down when Antigravity exits (no always-on LaunchAgent).
+> **On-Demand CDP Launcher (macOS / Windows / Linux):** Click **🚀 Generate Platform Launcher** in **⚙️ Settings** (or run `./scripts/create-macos-launcher.sh`, `./scripts/create-linux-launcher.sh`, or `.\scripts\create-windows-launcher.ps1`). It creates an independent `Antigravity (CDP)` shortcut without modifying your original installation—starting the isolated `bili` proxy (`:18789`) on demand with `CLOUD_CODE_URL` + `--remote-debugging-port=0`, and automatically shutting `bili` down when Antigravity exits.
 
 <details>
-<summary>More installation options (local clone, symlink dev mode, direct git clone for Windows/macOS/Linux, <code>agy</code> CLI)</summary>
+<summary>More installation options (local clone, symlink/junction dev mode, direct git clone, <code>agy</code> CLI)</summary>
 
-#### Local Clone (Copy or Symlink for Development)
+#### Local Clone (Copy or Symlink/Junction for Development)
 ```bash
+# macOS / Linux
 git clone https://github.com/k-ying/agy-billion-panel.git
 cd agy-billion-panel
 
-# Copy install into ~/.gemini/config/plugins/agy-billion-panel
-./install.sh
+./install.sh         # Copy install
+./install.sh --link  # Symlink dev mode
+```
 
-# Or symlink so local edits take effect immediately
-./install.sh --link
+```powershell
+# Windows (PowerShell)
+git clone https://github.com/k-ying/agy-billion-panel.git
+cd agy-billion-panel
+
+powershell -ExecutionPolicy Bypass -File .\install.ps1        # Copy install
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Link  # Symlink (auto-falls back to Junction without admin)
 ```
 
 #### Direct Clone into Antigravity Plugins Directory
@@ -125,12 +137,13 @@ Running `billion-context` behind Antigravity unlocks dramatic token savings, but
 | **Plugin Manifest** | [`plugin.json`](plugin.json) | Official Antigravity manifest (`agy-billion-panel`); passes `agy plugin validate --strict` |
 | **Aux-Pane Sidecar Server** | [`sidecars/panel/main.mjs`](sidecars/panel/main.mjs) | Local HTTP/API server powering the Overview, Embedded Console, and Settings views |
 | **Zero-Tool MCP Keeper** | [`mcp_config.json`](mcp_config.json) → [`sidecars/panel/mcp-keeper.mjs`](sidecars/panel/mcp-keeper.mjs) | Lightweight stdio MCP process that keeps CDP sync active even when the sidebar panel is closed |
-| **CDP Context Bridge** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | Single-owner lock-coordinated CDP injector using `contextBest` with reversible `__biliOrig` hooks |
+| **Cross-Platform Runtime Helpers** | [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) | Windows `.cmd` safe invocation (`ComSpec` / `npm-cli.js`), flat npm prefix resolution, case-insensitive `PATH`, and cross-OS opener |
+| **CDP Context Bridge** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | Single-owner lock-coordinated CDP injector using `contextBest`, multi-path port probe + `/json/version` verification & negative cache, and reversible `__biliOrig` hooks |
 | **Hot Config & Diagnostics** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | Atomic `antigravity.json` editor, missing-model detector, and external summary budget guardrails |
-| **Built-in `bili` Manager** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | npm update checker, non-blocking installer/updater (`~/.local`), and `inFlight`-safe proxy controls |
-| **Plugin Self-Updater** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | Mode-aware one-click plugin updater (`git pull --ff-only` with dirty/diverge guards, or pre-flight-checked tarball swap for copy installs) + CLI reload |
+| **Built-in `bili` Manager** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | Cross-platform npm update checker, non-blocking installer/updater (`~/.local`), direct `node <entry>` proxy launcher, and `inFlight`-safe controls |
+| **Plugin Self-Updater** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | Mode-aware one-click plugin updater (`git pull --ff-only` with dirty/diverge guards, or pre-flight-checked `.tar.gz`/`.zip` in-place merge swap) + CLI reload |
 | **Companion Detector** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | Detects install & enabled state for `agy-claude-studio` and `usage-monitor` |
-| **macOS On-Demand Launcher** | [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh) | Builds `~/Applications/Antigravity (CDP).app` with auto-start & exit-watcher cleanup |
+| **Cross-Platform Launchers** | [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) → `scripts/create-*-launcher.*` | One-click independent `Antigravity (CDP)` launcher generator for macOS (`.app`), Windows (`.lnk` via hidden `wscript`), and Linux (`.desktop` + `~/.local/bin/antigravity-cdp`) |
 
 ---
 
@@ -153,9 +166,9 @@ Open **⚙️ Settings → agy-billion-panel Self-Update** (`agy-billion-panel �
 
 | Install Mode | Detection | Update Strategy | Safety Guards |
 | :--- | :--- | :--- | :--- |
-| **Git Clone** (`curl ... install.sh \| bash` / `git clone`) | Regular dir with `.git` | `git fetch` + `git pull --ff-only` + `node --check` | Handles `--depth 1` shallow clones; blocks dirty worktrees & diverged commits |
-| **Dev Symlink** (`./install.sh --link`) | Symlink pointing to `.git` repo | `git fetch` + `git pull --ff-only` + `node --check` | Automatically locks auto-update when local repo has uncommitted changes or non-main branch |
-| **Directory Copy** (local `./install.sh` or ZIP extract) | No `.git` directory | GitHub tarball download → temp extract → pre-flight `node --check` → rollback-safe swap | Rejects invalid/syntax-broken archives before touching live files; preserves all user settings |
+| **Git Clone** (`install.sh` / `install.ps1` / `git clone`) | Regular dir with `.git` | `git fetch` + `git pull --ff-only` + `node --check` | Handles `--depth 1` shallow clones; blocks dirty worktrees & diverged commits |
+| **Dev Symlink / Junction** (`./install.sh --link` / `.\install.ps1 -Link`) | Symlink or Windows Junction pointing to `.git` repo | `git fetch` + `git pull --ff-only` + `node --check` | Automatically locks auto-update when local repo has uncommitted changes or non-main branch |
+| **Directory Copy** (local copy install or ZIP extract) | No `.git` directory | GitHub archive (`.tar.gz` on POSIX / `.zip` via PowerShell on Windows) → temp extract → pre-flight `node --check` → in-place merge swap | Avoids Windows `EBUSY` on active sidecar CWD; rejects broken archives before touching live files; preserves all user settings |
 
 After an update completes, click **🔄 Reload Plugin** (uses `agy plugin disable && enable`) or restart Antigravity to load the new backend process.
 
@@ -226,7 +239,7 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (31 tests)
+npm test           # Run built-in node:test unit suite (41 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 

@@ -4,10 +4,46 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   createPluginUpdater,
   detectPluginInstallMode,
 } from '../sidecars/panel/src/plugin-updater.mjs';
+
+const IS_WIN = process.platform === 'win32';
+const TEST_ENV = IS_WIN
+  ? { ...process.env }
+  : { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' };
+
+function makeDirLink(target, linkPath) {
+  symlinkSync(target, linkPath, IS_WIN ? 'junction' : 'dir');
+}
+
+function makeTestArchive(srcRootDir, entryName, outBaseDir, archiveBaseName) {
+  if (IS_WIN) {
+    const zipPath = join(outBaseDir, `${archiveBaseName}.zip`);
+    const psBin = 'powershell.exe';
+    execFileSync(
+      psBin,
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-Command',
+        'Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:AGY_TEST_SRC, $env:AGY_TEST_ZIP)',
+      ],
+      {
+        env: { ...process.env, AGY_TEST_SRC: srcRootDir, AGY_TEST_ZIP: zipPath },
+        windowsHide: true,
+      }
+    );
+    return readFileSync(zipPath);
+  }
+  const tarPath = join(outBaseDir, `${archiveBaseName}.tar.gz`);
+  execFileSync('tar', ['-czf', tarPath, '-C', srcRootDir, entryName]);
+  return readFileSync(tarPath);
+}
 
 function makeMinimalPluginDir(dir, version = '1.3.4', scriptBody = 'export const ok = true;\n') {
   mkdirSync(join(dir, 'sidecars', 'panel'), { recursive: true });
@@ -58,7 +94,7 @@ test('detectPluginInstallMode accurately distinguishes git-symlink, git-clone, c
 
     // 2. symlink-copy (symlink -> dir without .git)
     const symlinkCopyPath = join(root, 'installed-symlink-copy');
-    symlinkSync(copyDir, symlinkCopyPath);
+    makeDirLink(copyDir, symlinkCopyPath);
     const symCopyMode = detectPluginInstallMode({ pluginRoot: copyDir, installedDir: symlinkCopyPath });
     assert.equal(symCopyMode.mode, 'symlink-copy');
     assert.equal(symCopyMode.strategy, 'tarball-swap');
@@ -77,7 +113,7 @@ test('detectPluginInstallMode accurately distinguishes git-symlink, git-clone, c
 
     // 4. git-symlink (symlink -> repo with .git)
     const symlinkGitPath = join(root, 'installed-symlink-git');
-    symlinkSync(gitDir, symlinkGitPath);
+    makeDirLink(gitDir, symlinkGitPath);
     const symGitMode = detectPluginInstallMode({ pluginRoot: gitDir, installedDir: symlinkGitPath });
     assert.equal(symGitMode.mode, 'git-symlink');
     assert.equal(symGitMode.strategy, 'git-ff');
@@ -104,7 +140,7 @@ test('git-clone mode updates shallow (--depth 1) clone via ff-only and flags rel
 
     // Simulate install.sh shallow clone
     const installedDir = join(root, 'installed-plugin');
-    execFileSync('git', ['clone', '--depth', '1', `file://${bareRemote}`, installedDir]);
+    execFileSync('git', ['clone', '--depth', '1', pathToFileURL(bareRemote).href, installedDir]);
 
     // Push 2 new commits to remote to bump version to 1.4.0
     writeFileSync(join(seed, 'sidecars', 'panel', 'main.mjs'), 'export const ok = 2;\n');
@@ -120,7 +156,7 @@ test('git-clone mode updates shallow (--depth 1) clone via ff-only and flags rel
       installedDir,
       homeDir: root,
       runningVersion: '1.3.4',
-      env: { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' },
+      env: TEST_ENV,
       fetchImpl: async () => ({
         ok: true,
         json: async () => ({ name: 'agy-billion-panel', version: '1.4.0' }),
@@ -164,14 +200,14 @@ test('git-symlink mode locks auto-update when local dev repo has uncommitted edi
     writeFileSync(join(devRepo, 'sidecars', 'panel', 'main.mjs'), 'export const ok = "wip";\n');
 
     const symlinkPath = join(root, 'installed-symlink');
-    symlinkSync(devRepo, symlinkPath);
+    makeDirLink(devRepo, symlinkPath);
 
     const updater = createPluginUpdater({
       pluginRoot: devRepo,
       installedDir: symlinkPath,
       homeDir: root,
       runningVersion: '1.3.4',
-      env: { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' },
+      env: TEST_ENV,
       fetchImpl: async () => ({
         ok: true,
         json: async () => ({ name: 'agy-billion-panel', version: '1.4.0' }),
@@ -201,20 +237,18 @@ test('copy mode updates via tarball staging with pre-flight syntax verification'
     const installedDir = join(root, 'installed-copy');
     makeMinimalPluginDir(installedDir, '1.3.4', 'export const ver = "1.3.4";\n');
 
-    // Create valid v1.4.0 tarball
+    // Create valid v1.4.0 archive (.zip on Windows, .tar.gz on POSIX)
     const stagingSrc = join(root, 'archive-src');
     const innerDir = join(stagingSrc, 'agy-billion-panel-1.4.0');
     makeMinimalPluginDir(innerDir, '1.4.0', 'export const ver = "1.4.0";\n');
-    const goodTarball = join(root, 'good.tar.gz');
-    execFileSync('tar', ['-czf', goodTarball, '-C', stagingSrc, 'agy-billion-panel-1.4.0']);
-    const goodBytes = readFileSync(goodTarball);
+    const goodBytes = makeTestArchive(stagingSrc, 'agy-billion-panel-1.4.0', root, 'good');
 
     const updater = createPluginUpdater({
       pluginRoot: installedDir,
       installedDir,
       homeDir: root,
       runningVersion: '1.3.4',
-      env: { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' },
+      env: TEST_ENV,
       fetchImpl: async (url) => {
         if (String(url).includes('plugin.json')) {
           return { ok: true, json: async () => ({ name: 'agy-billion-panel', version: '1.4.0' }) };
@@ -252,16 +286,14 @@ test('copy mode rejects corrupted tarball during pre-flight syntax check without
     const badSrc = join(root, 'bad-src');
     const innerDir = join(badSrc, 'agy-billion-panel-1.4.0');
     makeMinimalPluginDir(innerDir, '1.4.0', 'export const broken = ((((;\n');
-    const badTarball = join(root, 'bad.tar.gz');
-    execFileSync('tar', ['-czf', badTarball, '-C', badSrc, 'agy-billion-panel-1.4.0']);
-    const badBytes = readFileSync(badTarball);
+    const badBytes = makeTestArchive(badSrc, 'agy-billion-panel-1.4.0', root, 'bad');
 
     const updater = createPluginUpdater({
       pluginRoot: installedDir,
       installedDir,
       homeDir: root,
       runningVersion: '1.3.4',
-      env: { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' },
+      env: TEST_ENV,
       fetchImpl: async (url) => {
         if (String(url).includes('plugin.json')) {
           return { ok: true, json: async () => ({ name: 'agy-billion-panel', version: '1.4.0' }) };
@@ -326,7 +358,7 @@ test('git-clone mode refuses diverged local branch with unpushed commits', async
     git(seed, 'push', '-u', 'origin', 'main');
 
     const installedDir = join(root, 'installed');
-    execFileSync('git', ['clone', `file://${bareRemote}`, installedDir]);
+    execFileSync('git', ['clone', pathToFileURL(bareRemote).href, installedDir]);
 
     // Advance remote
     makeMinimalPluginDir(seed, '1.4.0', 'export const remote = true;\n');
@@ -344,7 +376,7 @@ test('git-clone mode refuses diverged local branch with unpushed commits', async
       installedDir,
       homeDir: root,
       runningVersion: '1.3.4',
-      env: { ...process.env, PATH: '/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin' },
+      env: TEST_ENV,
       fetchImpl: async () => ({
         ok: true,
         json: async () => ({ name: 'agy-billion-panel', version: '1.4.0' }),
@@ -372,7 +404,7 @@ test('reloadPlugin spawns detached Node reloader when agy CLI exists and fails g
       pluginRoot: dir,
       installedDir: dir,
       homeDir: root,
-      env: { PATH: '' },
+      env: { PATH: '', LOCALAPPDATA: root, ProgramFiles: root, 'ProgramFiles(x86)': root },
       execPath: join(root, 'fake-node'),
     });
     const missingRes = noAgyUpdater.reloadPlugin();
@@ -382,15 +414,15 @@ test('reloadPlugin spawns detached Node reloader when agy CLI exists and fails g
     // 2. Present agy CLI -> detached spawn
     const binDir = join(root, '.local', 'bin');
     mkdirSync(binDir, { recursive: true });
-    const fakeAgy = join(binDir, 'agy');
-    writeFileSync(fakeAgy, '#!/bin/sh\nexit 0\n');
+    const fakeAgy = join(binDir, IS_WIN ? 'agy.cmd' : 'agy');
+    writeFileSync(fakeAgy, IS_WIN ? '@echo off\r\n' : '#!/bin/sh\nexit 0\n');
 
     let captured = null;
     const okUpdater = createPluginUpdater({
       pluginRoot: dir,
       installedDir: dir,
       homeDir: root,
-      env: { PATH: binDir },
+      env: { PATH: binDir, LOCALAPPDATA: root, ProgramFiles: root },
       execPath: '/fake/node',
       spawnImpl: (cmd, args, opts) => {
         captured = { cmd, args, opts };
@@ -404,6 +436,7 @@ test('reloadPlugin spawns detached Node reloader when agy CLI exists and fails g
     assert.equal(captured.args[2], fakeAgy);
     assert.equal(captured.args[3], 'agy-billion-panel');
     assert.equal(captured.opts.detached, true);
+    assert.equal(captured.opts.windowsHide, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

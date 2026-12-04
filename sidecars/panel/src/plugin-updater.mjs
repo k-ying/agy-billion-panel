@@ -9,13 +9,21 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareSemver, findExecutable, parseSemver } from './bili-manager.mjs';
+import { compareSemver, parseSemver } from './bili-manager.mjs';
 import { PLUGIN_ID, PLUGIN_VERSION } from './config.mjs';
+import {
+  buildCandidateBinDirs,
+  buildCommandInvocation,
+  findExecutable,
+  mergeEnvWithPath,
+  normalizePathForCompare,
+} from './platform-utils.mjs';
 
 export const DEFAULT_REPO_SLUG = 'k-ying/agy-billion-panel';
 const UPDATE_CHECK_TTL_MS = 10 * 60 * 1000;
@@ -30,6 +38,7 @@ export const COPY_BUNDLE_ENTRIES = Object.freeze([
   'sidecars',
   'scripts',
   'install.sh',
+  'install.ps1',
   'README.md',
   'README.zh-CN.md',
   'AInstall.md',
@@ -48,31 +57,6 @@ function defaultPluginRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 }
 
-function buildCandidateBinDirs({ env = process.env, execPath = process.execPath, homeDir = homedir() } = {}) {
-  const dirs = [];
-  const push = (dir) => {
-    if (!dir) return;
-    if (!dirs.includes(dir)) dirs.push(dir);
-  };
-
-  if (execPath) push(dirname(execPath));
-  if (homeDir) {
-    push(join(homeDir, '.local', 'bin'));
-    push(join(homeDir, '.antigravity', 'antigravity', 'bin'));
-  }
-  if (process.platform !== 'win32') {
-    push('/opt/homebrew/bin');
-    push('/usr/local/bin');
-    push('/usr/bin');
-    push('/bin');
-  }
-  const sep = process.platform === 'win32' ? ';' : ':';
-  for (const part of String(env?.PATH || '').split(sep)) {
-    if (part.trim()) push(part.trim());
-  }
-  return dirs;
-}
-
 export function readDiskPluginManifest(pluginDir) {
   const manifestPath = join(pluginDir, 'plugin.json');
   if (!existsSync(manifestPath)) return null;
@@ -88,8 +72,10 @@ export function readDiskPluginManifest(pluginDir) {
 export function detectPluginInstallMode({
   pluginRoot = defaultPluginRoot(),
   installedDir = join(homedir(), '.gemini', 'config', 'plugins', PLUGIN_ID),
+  platform = process.platform,
 } = {}) {
   const resolvedRoot = existsSync(pluginRoot) ? realpathSync(pluginRoot) : resolve(pluginRoot);
+  const normRoot = normalizePathForCompare(resolvedRoot, platform);
   let isSymlink = false;
   let linkPath = '';
 
@@ -98,7 +84,7 @@ export function detectPluginInstallMode({
       const stat = lstatSync(installedDir);
       if (stat.isSymbolicLink()) {
         const target = realpathSync(installedDir);
-        if (target === resolvedRoot) {
+        if (normalizePathForCompare(target, platform) === normRoot) {
           isSymlink = true;
           linkPath = installedDir;
         }
@@ -143,33 +129,42 @@ export function detectPluginInstallMode({
   };
 }
 
-function runExecFile(execFileImpl, cmd, args, options = {}) {
+function runExecFile(execFileImpl, cmd, args, options = {}, { platform = process.platform } = {}) {
+  const invocation = buildCommandInvocation(cmd, args, { platform, env: options.env || process.env });
   return new Promise((resolveExec, rejectExec) => {
-    execFileImpl(cmd, args, { maxBuffer: 4 * 1024 * 1024, ...options }, (err, stdout, stderr) => {
-      if (err) {
-        const detail = String(stderr || stdout || err.message || '').trim();
-        const wrapped = new Error(detail || err.message || `${cmd} failed`);
-        wrapped.code = err.code;
-        wrapped.stdout = String(stdout || '');
-        wrapped.stderr = String(stderr || '');
-        rejectExec(wrapped);
-        return;
+    execFileImpl(
+      invocation.command,
+      invocation.args,
+      { maxBuffer: 4 * 1024 * 1024, ...invocation.options, ...options },
+      (err, stdout, stderr) => {
+        if (err) {
+          const detail = String(stderr || stdout || err.message || '').trim();
+          const wrapped = new Error(detail || err.message || `${cmd} failed`);
+          wrapped.code = err.code;
+          wrapped.stdout = String(stdout || '');
+          wrapped.stderr = String(stderr || '');
+          rejectExec(wrapped);
+          return;
+        }
+        resolveExec({
+          stdout: String(stdout || ''),
+          stderr: String(stderr || ''),
+        });
       }
-      resolveExec({
-        stdout: String(stdout || ''),
-        stderr: String(stderr || ''),
-      });
-    });
+    );
   });
 }
 
-export async function inspectGitState(repoDir, { gitBin = 'git', env = process.env, execFileImpl = execFile } = {}) {
+export async function inspectGitState(
+  repoDir,
+  { gitBin = 'git', env = process.env, execFileImpl = execFile, platform = process.platform } = {}
+) {
   try {
     const [branchRes, statusRes, headRes, remoteRes] = await Promise.all([
-      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'], { env, timeout: 4000 }),
-      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'status', '--porcelain'], { env, timeout: 4000 }),
-      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'rev-parse', '--short', 'HEAD'], { env, timeout: 4000 }),
-      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'remote', 'get-url', 'origin'], { env, timeout: 4000 }).catch(
+      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'rev-parse', '--abbrev-ref', 'HEAD'], { env, timeout: 4000 }, { platform }),
+      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'status', '--porcelain'], { env, timeout: 4000 }, { platform }),
+      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'rev-parse', '--short', 'HEAD'], { env, timeout: 4000 }, { platform }),
+      runExecFile(execFileImpl, gitBin, ['-C', repoDir, 'remote', 'get-url', 'origin'], { env, timeout: 4000 }, { platform }).catch(
         () => ({ stdout: '' })
       ),
     ]);
@@ -227,13 +222,16 @@ export function collectJsFiles(rootDir) {
   return found.sort();
 }
 
-export async function verifyPluginSyntax(rootDir, { nodeBin = process.execPath, env = process.env, execFileImpl = execFile } = {}) {
+export async function verifyPluginSyntax(
+  rootDir,
+  { nodeBin = process.execPath, env = process.env, execFileImpl = execFile, platform = process.platform } = {}
+) {
   const files = collectJsFiles(rootDir);
   if (files.length === 0) {
     throw new Error('未找到可校验的插件脚本文件 (sidecars/**/*.mjs)');
   }
   for (const file of files) {
-    await runExecFile(execFileImpl, nodeBin, ['--check', file], { env, timeout: 6000 });
+    await runExecFile(execFileImpl, nodeBin, ['--check', file], { env, timeout: 6000 }, { platform });
   }
   return files.length;
 }
@@ -246,6 +244,47 @@ export function findExtractedBundleRoot(extractDir) {
     if (existsSync(join(candidate, 'plugin.json'))) return candidate;
   }
   return '';
+}
+
+/**
+ * Overwrites files recursively in-place without deleting active parent directories.
+ * This avoids Windows `EBUSY` when the running sidecar's CWD sits inside `sidecars/panel`.
+ */
+function mergeDirectoryInPlace(srcDir, destDir) {
+  mkdirSync(destDir, { recursive: true });
+  const srcEntries = readdirSync(srcDir, { withFileTypes: true });
+  const srcNames = new Set(srcEntries.map((e) => e.name));
+
+  for (const entry of srcEntries) {
+    const srcPath = join(srcDir, entry.name);
+    const destPath = join(destDir, entry.name);
+    if (entry.isDirectory()) {
+      mergeDirectoryInPlace(srcPath, destPath);
+    } else {
+      cpSync(srcPath, destPath, { force: true });
+    }
+  }
+
+  // Best-effort removal of stale files that were removed in the new release
+  for (const existing of readdirSync(destDir, { withFileTypes: true })) {
+    if (srcNames.has(existing.name)) continue;
+    const stalePath = join(destDir, existing.name);
+    try {
+      rmSync(stalePath, { recursive: true, force: true });
+    } catch {
+      // Ignore EBUSY/EPERM on locked directories (e.g. Windows active CWD)
+    }
+  }
+}
+
+function applyBundleEntry(srcPath, destPath) {
+  const st = statSync(srcPath);
+  if (st.isDirectory()) {
+    mergeDirectoryInPlace(srcPath, destPath);
+  } else {
+    mkdirSync(dirname(destPath), { recursive: true });
+    cpSync(srcPath, destPath, { force: true });
+  }
 }
 
 export function swapCopyBundleAtomically({ stagedRoot, targetRoot, tempBaseDir }) {
@@ -262,7 +301,7 @@ export function swapCopyBundleAtomically({ stagedRoot, targetRoot, tempBaseDir }
     for (const entry of entriesToApply) {
       const destPath = join(targetRoot, entry);
       if (existsSync(destPath)) {
-        cpSync(destPath, join(backupDir, entry), { recursive: true });
+        cpSync(destPath, join(backupDir, entry), { recursive: true, force: true });
         backedUp.push(entry);
       }
     }
@@ -270,10 +309,7 @@ export function swapCopyBundleAtomically({ stagedRoot, targetRoot, tempBaseDir }
     for (const entry of entriesToApply) {
       const srcPath = join(stagedRoot, entry);
       const destPath = join(targetRoot, entry);
-      if (existsSync(destPath)) {
-        rmSync(destPath, { recursive: true, force: true });
-      }
-      cpSync(srcPath, destPath, { recursive: true });
+      applyBundleEntry(srcPath, destPath);
     }
   } catch (err) {
     // Best-effort rollback on partial failure
@@ -281,8 +317,7 @@ export function swapCopyBundleAtomically({ stagedRoot, targetRoot, tempBaseDir }
       const bakPath = join(backupDir, entry);
       const destPath = join(targetRoot, entry);
       try {
-        if (existsSync(destPath)) rmSync(destPath, { recursive: true, force: true });
-        cpSync(bakPath, destPath, { recursive: true });
+        applyBundleEntry(bakPath, destPath);
       } catch {
         // ignore rollback error
       }
@@ -336,17 +371,23 @@ export function createPluginUpdater({
   }
 
   function buildEnvWithPath() {
-    const dirs = buildCandidateBinDirs({ env, execPath, homeDir });
-    const sep = platform === 'win32' ? ';' : ':';
-    return {
-      ...env,
-      PATH: dirs.join(sep),
-    };
+    const dirs = buildCandidateBinDirs({ env, execPath, homeDir, platform });
+    return mergeEnvWithPath(env, dirs, platform);
   }
 
   function resolveTool(name) {
-    const dirs = buildCandidateBinDirs({ env, execPath, homeDir });
+    const dirs = buildCandidateBinDirs({ env, execPath, homeDir, platform });
     return findExecutable(name, dirs, platform);
+  }
+
+  function resolveArchiveExtractor() {
+    if (platform === 'win32') {
+      const ps = resolveTool('powershell') || resolveTool('pwsh');
+      if (ps) return { kind: 'powershell-zip', bin: ps };
+    }
+    const tarBin = resolveTool('tar');
+    if (tarBin) return { kind: 'tar-gz', bin: tarBin };
+    return null;
   }
 
   async function fetchRemoteLatest(force = false) {
@@ -368,7 +409,6 @@ export function createPluginUpdater({
       latestCache = { checkedAt: now, version: ver, source: 'raw', error: '' };
       return latestCache;
     } catch (rawErr) {
-      // Fallback to GitHub Releases API (in case raw.githubusercontent.com is blocked)
       const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/latest`;
       try {
         const res = await fetchImpl(apiUrl, {
@@ -394,18 +434,18 @@ export function createPluginUpdater({
   }
 
   async function getInfo({ checkUpdates = false } = {}) {
-    const install = detectPluginInstallMode({ pluginRoot, installedDir });
+    const install = detectPluginInstallMode({ pluginRoot, installedDir, platform });
     const manifest = readDiskPluginManifest(install.pluginRoot);
     const diskVersion = String(manifest?.version || runningVersion || '').trim();
     const runtimeVersion = String(runningVersion || diskVersion || '').trim();
     const mergedEnv = buildEnvWithPath();
     const gitBin = resolveTool('git');
     const agyBin = resolveTool('agy');
-    const tarBin = resolveTool('tar');
+    const extractor = resolveArchiveExtractor();
 
     const [gitState, latest] = await Promise.all([
       install.hasGit && gitBin
-        ? inspectGitState(install.pluginRoot, { gitBin, env: mergedEnv, execFileImpl })
+        ? inspectGitState(install.pluginRoot, { gitBin, env: mergedEnv, execFileImpl, platform })
         : Promise.resolve(null),
       checkUpdates ? fetchRemoteLatest(true) : Promise.resolve(latestCache),
     ]);
@@ -433,9 +473,12 @@ export function createPluginUpdater({
         canAutoUpdate = false;
         blockReason = `当前分支为 "${gitState.branch}"（仅允许在 main / master / release/* 分支自动更新）。`;
       }
-    } else if (!tarBin) {
+    } else if (!extractor) {
       canAutoUpdate = false;
-      blockReason = '未找到 tar 解压工具，请重新运行安装脚本更新。';
+      blockReason =
+        platform === 'win32'
+          ? '未找到 PowerShell 或 tar 解压工具，请重新运行 install.ps1 更新。'
+          : '未找到 tar 解压工具，请重新运行安装脚本更新。';
     }
 
     return {
@@ -466,7 +509,7 @@ export function createPluginUpdater({
 
   async function runGitUpdate({ install, mergedEnv, gitBin, agyBin }) {
     appendLog(`[mode] ${install.modeLabel} (${install.pluginRoot})`);
-    const gitState = await inspectGitState(install.pluginRoot, { gitBin, env: mergedEnv, execFileImpl });
+    const gitState = await inspectGitState(install.pluginRoot, { gitBin, env: mergedEnv, execFileImpl, platform });
     if (!gitState.ok) {
       throw new Error(`无法读取 Git 状态：${gitState.error}`);
     }
@@ -484,10 +527,13 @@ export function createPluginUpdater({
     const branch = gitState.branch;
     appendLog(`[git] 当前分支: ${branch} @ ${gitState.commitShort}`);
     appendLog(`[git] 正在拉取远端更新: git fetch origin ${branch} --tags`);
-    await runExecFile(execFileImpl, gitBin, ['-C', install.pluginRoot, 'fetch', 'origin', branch, '--tags'], {
-      env: mergedEnv,
-      timeout: 60_000,
-    });
+    await runExecFile(
+      execFileImpl,
+      gitBin,
+      ['-C', install.pluginRoot, 'fetch', 'origin', branch, '--tags'],
+      { env: mergedEnv, timeout: 60_000 },
+      { platform }
+    );
 
     const remoteRef = `origin/${branch}`;
     let isAncestor = false;
@@ -496,7 +542,8 @@ export function createPluginUpdater({
         execFileImpl,
         gitBin,
         ['-C', install.pluginRoot, 'merge-base', '--is-ancestor', 'HEAD', remoteRef],
-        { env: mergedEnv, timeout: 10_000 }
+        { env: mergedEnv, timeout: 10_000 },
+        { platform }
       );
       isAncestor = true;
     } catch {
@@ -512,7 +559,8 @@ export function createPluginUpdater({
       execFileImpl,
       gitBin,
       ['-C', install.pluginRoot, 'pull', '--ff-only', 'origin', branch],
-      { env: mergedEnv, timeout: 60_000 }
+      { env: mergedEnv, timeout: 60_000 },
+      { platform }
     );
     for (const line of `${pullRes.stdout}\n${pullRes.stderr}`.split(/\r?\n/)) {
       if (line.trim()) appendLog(`[git] ${line.trim()}`);
@@ -523,37 +571,43 @@ export function createPluginUpdater({
       nodeBin: execPath,
       env: mergedEnv,
       execFileImpl,
+      platform,
     });
     appendLog(`[check] ${checkedCount} 个 JS/MJS 文件语法校验通过`);
 
     if (agyBin) {
       appendLog('[validate] 执行 agy plugin validate --strict…');
-      await runExecFile(execFileImpl, agyBin, ['plugin', 'validate', '--strict', install.installedPath], {
-        env: mergedEnv,
-        timeout: 15_000,
-      });
+      await runExecFile(
+        execFileImpl,
+        agyBin,
+        ['plugin', 'validate', '--strict', install.installedPath],
+        { env: mergedEnv, timeout: 15_000 },
+        { platform }
+      );
       appendLog('[validate] 插件清单校验通过 ✔');
     }
   }
 
-  async function runTarballUpdate({ install, mergedEnv, tarBin, agyBin, targetVersion }) {
+  async function runArchiveUpdate({ install, mergedEnv, extractor, agyBin, targetVersion }) {
     appendLog(`[mode] ${install.modeLabel} (${install.pluginRoot})`);
     const tempBaseDir = mkdtempSync(join(tmpdir(), 'agy-billion-panel-update-'));
     try {
-      const archivePath = join(tempBaseDir, 'bundle.tar.gz');
+      const useZip = extractor.kind === 'powershell-zip';
+      const archiveFormat = useZip ? 'zip' : 'tar.gz';
+      const archivePath = join(tempBaseDir, useZip ? 'bundle.zip' : 'bundle.tar.gz');
       const extractDir = join(tempBaseDir, 'extract');
       mkdirSync(extractDir, { recursive: true });
 
       const candidateUrls = [];
       if (targetVersion && parseSemver(targetVersion)) {
-        candidateUrls.push(`https://codeload.github.com/${repoSlug}/tar.gz/refs/tags/v${targetVersion}`);
+        candidateUrls.push(`https://codeload.github.com/${repoSlug}/${archiveFormat}/refs/tags/v${targetVersion}`);
       }
-      candidateUrls.push(`https://codeload.github.com/${repoSlug}/tar.gz/refs/heads/main`);
+      candidateUrls.push(`https://codeload.github.com/${repoSlug}/${archiveFormat}/refs/heads/main`);
 
       let downloadedFrom = '';
       let lastErr = null;
       for (const url of candidateUrls) {
-        appendLog(`[tarball] 正在下载源码包: ${url}`);
+        appendLog(`[archive] 正在下载源码包: ${url}`);
         try {
           const res = await fetchImpl(url, { signal: AbortSignal.timeout(45_000) });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -561,11 +615,11 @@ export function createPluginUpdater({
           if (buf.length < 100) throw new Error(`下载内容异常过小 (${buf.length} bytes)`);
           writeFileSync(archivePath, buf);
           downloadedFrom = url;
-          appendLog(`[tarball] 下载完成 (${(buf.length / 1024).toFixed(1)} KiB)`);
+          appendLog(`[archive] 下载完成 (${(buf.length / 1024).toFixed(1)} KiB)`);
           break;
         } catch (err) {
           lastErr = err;
-          appendLog(`[tarball] 下载失败 (${err?.message || 'unknown'})，尝试备用地址…`);
+          appendLog(`[archive] 下载失败 (${err?.message || 'unknown'})，尝试备用地址…`);
         }
       }
 
@@ -573,11 +627,36 @@ export function createPluginUpdater({
         throw new Error(`下载更新包失败：${lastErr?.message || 'network error'}`);
       }
 
-      appendLog('[tarball] 正在解压到临时目录…');
-      await runExecFile(execFileImpl, tarBin, ['-xzf', archivePath, '-C', extractDir], {
-        env: mergedEnv,
-        timeout: 30_000,
-      });
+      appendLog('[archive] 正在解压到临时目录…');
+      if (useZip) {
+        const psEnv = {
+          ...mergedEnv,
+          AGY_BP_ZIP: archivePath,
+          AGY_BP_DEST: extractDir,
+        };
+        await runExecFile(
+          execFileImpl,
+          extractor.bin,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy',
+            'Bypass',
+            '-Command',
+            'Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:AGY_BP_ZIP, $env:AGY_BP_DEST)',
+          ],
+          { env: psEnv, timeout: 45_000 },
+          { platform }
+        );
+      } else {
+        await runExecFile(
+          execFileImpl,
+          extractor.bin,
+          ['-xzf', archivePath, '-C', extractDir],
+          { env: mergedEnv, timeout: 30_000 },
+          { platform }
+        );
+      }
 
       const stagedRoot = findExtractedBundleRoot(extractDir);
       if (!stagedRoot) {
@@ -594,6 +673,7 @@ export function createPluginUpdater({
         nodeBin: execPath,
         env: mergedEnv,
         execFileImpl,
+        platform,
       });
       appendLog(`[check] ${checkedCount} 个 JS/MJS 文件语法校验通过`);
 
@@ -607,10 +687,13 @@ export function createPluginUpdater({
 
       if (agyBin) {
         appendLog('[validate] 执行 agy plugin validate --strict…');
-        await runExecFile(execFileImpl, agyBin, ['plugin', 'validate', '--strict', install.installedPath], {
-          env: mergedEnv,
-          timeout: 15_000,
-        });
+        await runExecFile(
+          execFileImpl,
+          agyBin,
+          ['plugin', 'validate', '--strict', install.installedPath],
+          { env: mergedEnv, timeout: 15_000 },
+          { platform }
+        );
         appendLog('[validate] 插件清单校验通过 ✔');
       }
     } finally {
@@ -627,19 +710,26 @@ export function createPluginUpdater({
       return { ok: false, error: '插件更新任务正在进行中', job: { ...job, logs: [...job.logs] } };
     }
 
-    const install = detectPluginInstallMode({ pluginRoot, installedDir });
+    const install = detectPluginInstallMode({ pluginRoot, installedDir, platform });
     const prevManifest = readDiskPluginManifest(install.pluginRoot);
     const previousVersion = String(prevManifest?.version || runningVersion || '');
     const mergedEnv = buildEnvWithPath();
     const gitBin = resolveTool('git');
-    const tarBin = resolveTool('tar');
+    const extractor = resolveArchiveExtractor();
     const agyBin = resolveTool('agy');
 
     if (install.hasGit && !gitBin) {
       return { ok: false, error: '未找到 git 命令，无法自动更新', job: { ...job, logs: [...job.logs] } };
     }
-    if (!install.hasGit && !tarBin) {
-      return { ok: false, error: '未找到 tar 命令，请使用安装脚本更新', job: { ...job, logs: [...job.logs] } };
+    if (!install.hasGit && !extractor) {
+      return {
+        ok: false,
+        error:
+          platform === 'win32'
+            ? '未找到 PowerShell 或 tar 命令，请使用 install.ps1 更新'
+            : '未找到 tar 命令，请使用安装脚本更新',
+        job: { ...job, logs: [...job.logs] },
+      };
     }
 
     job = {
@@ -667,10 +757,10 @@ export function createPluginUpdater({
         if (install.hasGit) {
           await runGitUpdate({ install, mergedEnv, gitBin, agyBin });
         } else {
-          await runTarballUpdate({
+          await runArchiveUpdate({
             install,
             mergedEnv,
-            tarBin,
+            extractor,
             agyBin,
             targetVersion: latest.version,
           });
@@ -708,13 +798,24 @@ export function createPluginUpdater({
 
     const mergedEnv = buildEnvWithPath();
     // Spawn a detached Node one-liner so HTTP response returns cleanly before sidecar shuts down.
+    // Handles Windows `.cmd`/`.bat` shims via ComSpec without shell-injection or CVE-2024-27980 EINVAL.
     const script = `
       const { execFileSync } = require('node:child_process');
       const agy = process.argv[1];
       const pluginId = process.argv[2];
+      const isWinBatch = process.platform === 'win32' && /\\.(?:cmd|bat)$/i.test(agy);
+      const runSub = (sub) => {
+        if (isWinBatch) {
+          const comSpec = process.env.ComSpec || 'cmd.exe';
+          const cmd = '""' + agy.replace(/"/g, '""') + '" plugin ' + sub + ' "' + pluginId.replace(/"/g, '""') + '""';
+          execFileSync(comSpec, ['/d', '/s', '/c', cmd], { stdio: 'ignore', timeout: 15000, windowsHide: true, windowsVerbatimArguments: true });
+        } else {
+          execFileSync(agy, ['plugin', sub, pluginId], { stdio: 'ignore', timeout: 15000, windowsHide: true });
+        }
+      };
       setTimeout(() => {
-        try { execFileSync(agy, ['plugin', 'disable', pluginId], { stdio: 'ignore', timeout: 15000 }); } catch {}
-        try { execFileSync(agy, ['plugin', 'enable', pluginId], { stdio: 'ignore', timeout: 15000 }); } catch {}
+        try { runSub('disable'); } catch {}
+        try { runSub('enable'); } catch {}
       }, 450);
     `;
 
@@ -723,6 +824,7 @@ export function createPluginUpdater({
         env: mergedEnv,
         detached: true,
         stdio: 'ignore',
+        windowsHide: true,
       });
       child.unref?.();
       return {

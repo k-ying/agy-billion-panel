@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { loadSettings, resolvePaths } from './config.mjs';
+import { loadSettings, resolvePaths, writeJsonAtomic } from './config.mjs';
 import { detectCompanionPlugins, resolveEffectiveInjection } from './plugin-detector.mjs';
 import { resolveDisplayContextTokens } from './session-service.mjs';
 
@@ -8,17 +8,99 @@ export const HOOK_VERSION = 4;
 const LOCK_STALE_MS = 15_000;
 const SYNC_INTERVAL_MS = 2500;
 const PLUGIN_DETECT_TTL_MS = 5000;
+const STALE_PORT_TTL_MS = 15_000;
+const MAX_STALE_CACHE_ENTRIES = 64;
 
-export function readCdpPort(portFilePath) {
-  const target = portFilePath || resolvePaths().devToolsPortFile;
-  if (!existsSync(target)) return 0;
-  try {
-    const firstLine = readFileSync(target, 'utf8').split(/\r?\n/)[0]?.trim() || '';
-    const port = Number(firstLine);
-    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
-  } catch {
-    return 0;
+export function parseDevToolsActivePortText(rawText) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.length) return null;
+  const port = Number(lines[0]);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  const browserWsPath = lines[1] && lines[1].startsWith('/devtools/browser/') ? lines[1] : '';
+  return { port, browserWsPath };
+}
+
+export function readCdpPortCandidates(portFileOrCandidates, { env = process.env } = {}) {
+  const results = [];
+  const seenPorts = new Set();
+
+  const envPort = Number(String(env?.AG_CDP_PORT || '').trim());
+  if (Number.isInteger(envPort) && envPort > 0 && envPort <= 65535) {
+    seenPorts.add(envPort);
+    results.push({ port: envPort, browserWsPath: '', source: 'env:AG_CDP_PORT' });
   }
+
+  const files = Array.isArray(portFileOrCandidates)
+    ? portFileOrCandidates
+    : portFileOrCandidates
+      ? [portFileOrCandidates]
+      : resolvePaths({ env }).devToolsPortCandidates;
+
+  for (const filePath of files) {
+    if (!filePath || !existsSync(filePath)) continue;
+    try {
+      const parsed = parseDevToolsActivePortText(readFileSync(filePath, 'utf8'));
+      if (!parsed || seenPorts.has(parsed.port)) continue;
+      seenPorts.add(parsed.port);
+      results.push({ ...parsed, source: filePath });
+    } catch {
+      // ignore unreadable file
+    }
+  }
+  return results;
+}
+
+export function readCdpPort(portFileOrCandidates, { env = process.env } = {}) {
+  const list = readCdpPortCandidates(portFileOrCandidates, { env });
+  return list.length > 0 ? list[0].port : 0;
+}
+
+export async function probeDevToolsPort({
+  candidates,
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  staleCache = new Map(),
+  now = Date.now(),
+} = {}) {
+  const descriptors = readCdpPortCandidates(candidates, { env });
+  for (const desc of descriptors) {
+    const cacheKey = `${desc.port}:${desc.browserWsPath}`;
+    const failedAt = staleCache.get(cacheKey);
+    if (failedAt && now - failedAt < STALE_PORT_TTL_MS) {
+      continue;
+    }
+
+    try {
+      const res = await fetchImpl(`http://127.0.0.1:${desc.port}/json/version`, {
+        signal: AbortSignal.timeout(1200),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const info = await res.json();
+      const wsUrl = String(info?.webSocketDebuggerUrl || '');
+      if (desc.browserWsPath && wsUrl && !wsUrl.endsWith(desc.browserWsPath)) {
+        throw new Error('browserWsPath mismatch');
+      }
+      staleCache.delete(cacheKey);
+      return desc.port;
+    } catch {
+      staleCache.set(cacheKey, now);
+      if (staleCache.size > MAX_STALE_CACHE_ENTRIES) {
+        const oldestKey = staleCache.keys().next().value;
+        if (oldestKey !== undefined) staleCache.delete(oldestKey);
+      }
+    }
+  }
+  return 0;
+}
+
+export function isMainPageUrl(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  if (!url) return false;
+  if (/^(?:vscode-file|file):\/\//i.test(url)) return true;
+  return /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):/i.test(url);
 }
 
 function isPidAlive(pid) {
@@ -578,6 +660,7 @@ export function startCdpSync({ settingsPath } = {}) {
   let cachedPlugins = { at: 0, value: null };
   let previouslyActive = { claudeStudio: false, usageMonitor: false };
   let lastKnownSessionsMap = {};
+  const stalePortCache = new Map();
 
   const status = {
     active: false,
@@ -613,8 +696,7 @@ export function startCdpSync({ settingsPath } = {}) {
 
   const persistStatus = (statusPath) => {
     try {
-      mkdirSync(dirname(statusPath), { recursive: true });
-      writeFileSync(statusPath, JSON.stringify(status), 'utf8');
+      writeJsonAtomic(statusPath, status);
     } catch {
       // ignore write error
     }
@@ -691,7 +773,10 @@ export function startCdpSync({ settingsPath } = {}) {
         }
       }
 
-      const cdpPort = readCdpPort(paths.devToolsPortFile);
+      const cdpPort = await probeDevToolsPort({
+        candidates: paths.devToolsPortCandidates,
+        staleCache: stalePortCache,
+      });
       status.cdpPort = cdpPort;
 
       if (!cdpPort || (!effective.claudeStudio && !effective.usageMonitor && !needUnwrap)) {
@@ -734,13 +819,7 @@ export function startCdpSync({ settingsPath } = {}) {
         if (!wsUrl) continue;
 
         let mode = '';
-        if (
-          touchMain &&
-          type === 'page' &&
-          (url.startsWith('https://127.0.0.1:') ||
-            url.startsWith('http://127.0.0.1:') ||
-            url.startsWith('vscode-file:'))
-        ) {
+        if (touchMain && type === 'page' && isMainPageUrl(url)) {
           mode = 'main';
         } else if (touchUmFrame && type === 'iframe' && url.startsWith('plugin://usage-monitor--')) {
           mode = 'um_iframe';
@@ -796,6 +875,12 @@ export function startCdpSync({ settingsPath } = {}) {
           void tick({ forceDetect: true });
         }, 120);
         watchDebounce.unref?.();
+      });
+      fsWatcher.on?.('error', () => {
+        try {
+          fsWatcher?.close();
+        } catch {}
+        fsWatcher = null;
       });
       fsWatcher.unref?.();
     } catch {

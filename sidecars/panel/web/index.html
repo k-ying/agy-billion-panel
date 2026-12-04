@@ -181,7 +181,37 @@
         </div>
       </div>
 
-      <!-- 3. agy-billion-panel Plugin Self-Updater -->
+      <!-- 3. Cross-Platform On-Demand CDP Launcher -->
+      <div class="card settings-section">
+        <div class="section-head">
+          <div>
+            <div class="card-title">按需代理与 CDP 独立启动器</div>
+            <div class="muted-text">生成独立的 <code>Antigravity (CDP)</code> 快捷方式（不修改原安装快捷方式）：启动时自动拉起隔离 <code>bili</code> 并注入 <code>CLOUD_CODE_URL</code> 与 CDP 调试端口，退出 Antigravity 后自动关闭代理。</div>
+          </div>
+        </div>
+
+        <div class="kv-list">
+          <div class="kv-row">
+            <span class="kv-key">当前系统</span>
+            <span id="launcher-platform" class="kv-val mono">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">启动器状态</span>
+            <span id="launcher-status" class="kv-val mono">检测中</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">生成位置</span>
+            <span id="launcher-path" class="kv-val mono">—</span>
+          </div>
+        </div>
+
+        <div class="action-grid">
+          <button id="btn-create-launcher" class="primary" type="button">🚀 一键生成当前平台启动器</button>
+          <button id="btn-reveal-launcher" type="button">📂 打开所在位置</button>
+        </div>
+      </div>
+
+      <!-- 4. agy-billion-panel Plugin Self-Updater -->
       <div class="card settings-section">
         <div class="section-head">
           <div>
@@ -230,7 +260,7 @@
         </div>
       </div>
 
-      <!-- 4. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
+      <!-- 5. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
       <div class="card settings-section">
         <div class="section-head">
           <div>

@@ -231,6 +231,33 @@ function renderBiliManager(info) {
   renderJobBox(info.job);
 }
 
+function renderLauncherCard(info) {
+  if (!info) return;
+  const platEl = document.getElementById('launcher-platform');
+  const statusEl = document.getElementById('launcher-status');
+  const pathEl = document.getElementById('launcher-path');
+  const btnCreate = document.getElementById('btn-create-launcher');
+  const btnReveal = document.getElementById('btn-reveal-launcher');
+
+  if (!platEl || !statusEl || !pathEl || !btnCreate || !btnReveal) return;
+
+  platEl.textContent = info.platformLabel || info.platform || '—';
+  statusEl.textContent = info.exists ? `已生成 (${info.launcherName || 'Antigravity (CDP)'})` : '未生成';
+  pathEl.textContent = info.primaryPath || '—';
+
+  if (!btnCreate.dataset.busy) {
+    btnCreate.disabled = !info.supported;
+    if (!info.supported) {
+      btnCreate.textContent = '当前平台暂不支持自动生成';
+    } else if (info.exists) {
+      btnCreate.textContent = `🔄 重新生成 ${info.platformLabel || ''} 启动器`;
+    } else {
+      btnCreate.textContent = `🚀 一键生成 ${info.platformLabel || '当前平台'} 启动器`;
+    }
+  }
+  btnReveal.disabled = !info.exists;
+}
+
 function renderPluginJobBox(job) {
   const box = document.getElementById('plugin-job-box');
   const statusEl = document.getElementById('plugin-job-status');
@@ -431,20 +458,22 @@ function renderOverview(data) {
     document.getElementById('embed-url').textContent = state.embedUrl || data.proxyUrl;
   }
 
-  // Render Settings companion toggles, bili manager & config editor regardless of proxy online state
+  // Render Settings companion toggles, bili manager, launcher & config editor regardless of proxy online state
   renderCompanionToggle('cs', plugins.claudeStudio, settings.injectClaudeStudio, '同步右下角圆环与顶栏上下文占用');
   renderCompanionToggle('um', plugins.usageMonitor, settings.injectUsageMonitor, '同步侧栏主代理上下文窗口与顶栏胶囊');
   renderBiliManager(biliInfo);
+  renderLauncherCard(data.launcherInfo);
   renderPluginUpdater(data.pluginUpdate);
   renderBiliConfig(data.biliConfig);
 
   // Sync status summary
+  const launcherHint = data.launcherHint || '请通过 Antigravity (CDP) 启动器启动，或前往「⚙️ 设置」一键生成';
   const pluginSyncLabels = `${formatPluginSyncLabel('Claude Studio', plugins.claudeStudio, effective.claudeStudio, sync.claudeStudioHooked)} · ${formatPluginSyncLabel('Usage Monitor', plugins.usageMonitor, effective.usageMonitor, sync.usageMonitorHooked)}`;
   document.getElementById('sync-sub').textContent = !sync.cdpPort
-    ? '未检测到 CDP调试端口（请通过 Antigravity (CDP).app 启动）'
+    ? `未检测到 CDP调试端口（${launcherHint}）`
     : `CDP调试端口 :${sync.cdpPort} · ${pluginSyncLabels}`;
   document.getElementById('settings-cdp-status').textContent = !sync.cdpPort
-    ? '未检测到 CDP端口（请通过 Antigravity (CDP).app 启动）'
+    ? `未检测到 CDP端口（${launcherHint}）`
     : `CDP端口 :${sync.cdpPort} · ${pluginSyncLabels}`;
 
   if (!data.online) {
@@ -715,6 +744,33 @@ function bindEvents() {
   document.getElementById('btn-hide-job').addEventListener('click', () => {
     state.jobBoxDismissed = true;
     document.getElementById('bili-job-box').hidden = true;
+  });
+
+  document.getElementById('btn-create-launcher').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-create-launcher');
+    btn.dataset.busy = '1';
+    btn.disabled = true;
+    btn.textContent = '⏳ 正在生成启动器…';
+    try {
+      const res = await apiPost('/api/launcher/create', {});
+      if (res.info) {
+        if (state.lastData) state.lastData.launcherInfo = res.info;
+        renderLauncherCard(res.info);
+      }
+      showToast(res.ok ? res.message || '启动器已生成' : `生成失败: ${res.error || 'unknown'}`);
+      await refresh();
+    } catch (err) {
+      showToast(`生成失败: ${err?.message || 'unknown'}`);
+    } finally {
+      delete btn.dataset.busy;
+      if (state.lastData?.launcherInfo) renderLauncherCard(state.lastData.launcherInfo);
+      else btn.disabled = false;
+    }
+  });
+
+  document.getElementById('btn-reveal-launcher').addEventListener('click', async () => {
+    const res = await apiPost('/api/open-file', { kind: 'launcher' });
+    if (!res.ok) showToast(res.error || '未找到启动器位置');
   });
 
   document.getElementById('btn-plugin-check').addEventListener('click', async () => {

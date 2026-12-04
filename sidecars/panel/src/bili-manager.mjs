@@ -1,7 +1,17 @@
 import { execFile, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { buildDefaultAntigravityBiliConfig, resolvePaths, sanitizeSettings, writeJsonAtomic } from './config.mjs';
+import {
+  buildCandidateBinDirs,
+  buildCommandInvocation,
+  findExecutable,
+  isWindowsBatchFile,
+  mergeEnvWithPath,
+  readBiliPackageInfo,
+  resolveNpmCliScript,
+} from './platform-utils.mjs';
+
+export { findExecutable };
 
 const NPM_REGISTRY_LATEST_URL = 'https://registry.npmjs.org/billion-context/latest';
 const UPDATE_CHECK_TTL_MS = 10 * 60 * 1000;
@@ -41,83 +51,46 @@ export function validateInstallTargetVersion(raw = 'latest') {
   return candidate;
 }
 
-function buildCandidateBinDirs({ biliPrefixDir, env = process.env, execPath = process.execPath, homeDir }) {
-  const dirs = [];
-  const push = (dir) => {
-    if (!dir) return;
-    if (!dirs.includes(dir)) dirs.push(dir);
-  };
-
-  if (biliPrefixDir) {
-    push(join(biliPrefixDir, 'bin'));
-    if (process.platform === 'win32') push(biliPrefixDir);
-  }
-  if (execPath) push(dirname(execPath));
-  if (homeDir) {
-    push(join(homeDir, '.local', 'bin'));
-    push(join(homeDir, '.npm-global', 'bin'));
-  }
-  if (process.platform !== 'win32') {
-    push('/opt/homebrew/bin');
-    push('/usr/local/bin');
-    push('/usr/bin');
-    push('/bin');
-  }
-  const envPath = String(env?.PATH || '');
-  const sep = process.platform === 'win32' ? ';' : ':';
-  for (const part of envPath.split(sep)) {
-    if (part.trim()) push(part.trim());
-  }
-  return dirs;
+export function readBiliPackageVersionFromBin(binPath, { biliPrefixDir = '' } = {}) {
+  return readBiliPackageInfo({ biliBin: binPath, biliPrefixDir }).version;
 }
 
-export function findExecutable(name, candidateDirs, platform = process.platform) {
-  const names = platform === 'win32' ? [`${name}.cmd`, `${name}.exe`, name] : [name];
-  for (const dir of candidateDirs) {
-    for (const fileName of names) {
-      const fullPath = join(dir, fileName);
-      if (existsSync(fullPath)) return fullPath;
-    }
-  }
-  return '';
-}
-
-export function readBiliPackageVersionFromBin(binPath) {
-  if (!binPath || !existsSync(binPath)) return '';
-  try {
-    const resolved = realpathSync(binPath);
-    let cur = dirname(resolved);
-    for (let i = 0; i < 4; i += 1) {
-      const pkgPath = join(cur, 'package.json');
-      if (existsSync(pkgPath)) {
-        const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-        if (pkg?.name === 'billion-context' && typeof pkg?.version === 'string') {
-          return pkg.version.trim();
-        }
-      }
-      const parent = dirname(cur);
-      if (parent === cur) break;
-      cur = parent;
-    }
-  } catch {
-    // ignore
-  }
-  return '';
-}
-
-function readBiliVersionViaCli(biliBin, nodeBin, env) {
+function readBiliVersionViaCli({ biliBin, biliEntryScript, nodeBin, env, platform }) {
   return new Promise((resolveVersion) => {
-    const cmd = nodeBin && process.platform !== 'win32' ? nodeBin : biliBin;
-    const args = cmd === nodeBin ? [biliBin, '--version'] : ['--version'];
-    execFile(cmd, args, { env, timeout: 4000 }, (err, stdout, stderr) => {
-      if (err) {
-        resolveVersion('');
-        return;
+    let invocation;
+    if (nodeBin && biliEntryScript) {
+      invocation = {
+        command: nodeBin,
+        args: [biliEntryScript, '--version'],
+        options: { shell: false, windowsHide: true },
+      };
+    } else if (nodeBin && platform !== 'win32' && biliBin) {
+      invocation = {
+        command: nodeBin,
+        args: [biliBin, '--version'],
+        options: { shell: false, windowsHide: true },
+      };
+    } else if (biliBin) {
+      invocation = buildCommandInvocation(biliBin, ['--version'], { platform, env });
+    } else {
+      resolveVersion('');
+      return;
+    }
+
+    execFile(
+      invocation.command,
+      invocation.args,
+      { ...invocation.options, env, timeout: 4000 },
+      (err, stdout, stderr) => {
+        if (err) {
+          resolveVersion('');
+          return;
+        }
+        const text = `${stdout || ''} ${stderr || ''}`;
+        const match = text.match(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/);
+        resolveVersion(match ? match[1] : '');
       }
-      const text = `${stdout || ''} ${stderr || ''}`;
-      const match = text.match(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/);
-      resolveVersion(match ? match[1] : '');
-    });
+    );
   });
 }
 
@@ -178,17 +151,25 @@ export function createBiliManager({
       env,
       execPath,
       homeDir: paths.homeDir,
+      platform,
     });
-    const sep = platform === 'win32' ? ';' : ':';
-    const augmentedEnv = {
-      ...env,
-      PATH: binDirs.join(sep),
-    };
+    const augmentedEnv = mergeEnvWithPath(env, binDirs, platform);
     const biliBin = findExecutable('bili', binDirs, platform);
     const npmBin = findExecutable('npm', binDirs, platform);
     const nodeBin = existsSync(execPath) ? execPath : findExecutable('node', binDirs, platform);
+    const biliPkgInfo = readBiliPackageInfo({ biliBin, biliPrefixDir: paths.biliPrefixDir });
 
-    return { settings, paths, binDirs, augmentedEnv, biliBin, npmBin, nodeBin };
+    return {
+      settings,
+      paths,
+      binDirs,
+      augmentedEnv,
+      biliBin,
+      biliEntryScript: biliPkgInfo.entryScript,
+      biliPkgVersion: biliPkgInfo.version,
+      npmBin,
+      nodeBin,
+    };
   };
 
   const fetchHealth = async (biliBase, timeoutMs = 1500) => {
@@ -248,10 +229,16 @@ export function createBiliManager({
   }
 
   async function getInfo({ checkUpdates = false } = {}) {
-    const { paths, augmentedEnv, biliBin, npmBin, nodeBin } = getRuntimeContext();
-    let installedVersion = readBiliPackageVersionFromBin(biliBin);
-    if (!installedVersion && biliBin) {
-      installedVersion = await readBiliVersionViaCli(biliBin, nodeBin, augmentedEnv);
+    const { paths, augmentedEnv, biliBin, biliEntryScript, biliPkgVersion, npmBin, nodeBin } = getRuntimeContext();
+    let installedVersion = biliPkgVersion;
+    if (!installedVersion && (biliBin || biliEntryScript)) {
+      installedVersion = await readBiliVersionViaCli({
+        biliBin,
+        biliEntryScript,
+        nodeBin,
+        env: augmentedEnv,
+        platform,
+      });
     }
 
     const [health, status] = await Promise.all([
@@ -285,9 +272,10 @@ export function createBiliManager({
     })();
 
     return {
-      installed: Boolean(biliBin),
+      installed: Boolean(biliBin || biliEntryScript),
       installedVersion,
-      biliBin,
+      biliBin: biliBin || biliEntryScript,
+      biliEntryScript,
       npmBin,
       nodeBin,
       prefixDir: paths.biliPrefixDir,
@@ -327,7 +315,7 @@ export function createBiliManager({
     }
 
     const targetVersion = validateInstallTargetVersion(version);
-    const { paths, augmentedEnv, npmBin } = getRuntimeContext();
+    const { paths, augmentedEnv, npmBin, nodeBin } = getRuntimeContext();
     if (!npmBin) {
       return {
         ok: false,
@@ -352,10 +340,22 @@ export function createBiliManager({
     };
 
     try {
-      const child = spawnImpl(npmBin, args, {
+      let invocation;
+      const npmCliScript = platform === 'win32' && isWindowsBatchFile(npmBin) ? resolveNpmCliScript(npmBin) : '';
+      if (npmCliScript && nodeBin) {
+        invocation = {
+          command: nodeBin,
+          args: [npmCliScript, ...args],
+          options: { shell: false, windowsHide: true },
+        };
+      } else {
+        invocation = buildCommandInvocation(npmBin, args, { platform, env: augmentedEnv });
+      }
+
+      const child = spawnImpl(invocation.command, invocation.args, {
+        ...invocation.options,
         env: augmentedEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
-        shell: false,
       });
       activeChild = child;
 
@@ -416,12 +416,12 @@ export function createBiliManager({
   }
 
   async function startProxy() {
-    const { settings, paths, augmentedEnv, biliBin, nodeBin } = getRuntimeContext();
+    const { settings, paths, augmentedEnv, biliBin, biliEntryScript, nodeBin } = getRuntimeContext();
     const existing = await fetchHealth(paths.biliBase, 1000);
     if (existing?.ok) {
       return { ok: true, alreadyRunning: true, pid: Number(existing.pid || 0) };
     }
-    if (!biliBin) {
+    if (!biliBin && !biliEntryScript) {
       return { ok: false, error: '尚未安装 billion-context (bili)，请先点击安装。' };
     }
 
@@ -431,19 +431,33 @@ export function createBiliManager({
       initDefaultConfig({ overwrite: false });
     }
 
+    const startArgs = ['start', '--host', settings.biliHost, '--port', String(settings.biliPort)];
+    let invocation;
+    // Prefer running the JS entrypoint directly with `node` on ALL platforms (avoids Windows .cmd EINVAL,
+    // prevents flashing console windows, and ensures child.pid is the actual bili node process).
+    if (nodeBin && biliEntryScript) {
+      invocation = {
+        command: nodeBin,
+        args: [biliEntryScript, ...startArgs],
+        options: { shell: false, windowsHide: true },
+      };
+    } else if (nodeBin && platform !== 'win32' && biliBin) {
+      invocation = {
+        command: nodeBin,
+        args: [biliBin, ...startArgs],
+        options: { shell: false, windowsHide: true },
+      };
+    } else {
+      invocation = buildCommandInvocation(biliBin, startArgs, { platform, env: augmentedEnv });
+    }
+
     const stdoutFd = openSync(paths.biliStdoutLogPath, 'a');
     let child;
     try {
-      const cmd = nodeBin && platform !== 'win32' ? nodeBin : biliBin;
-      const args =
-        cmd === nodeBin
-          ? [biliBin, 'start', '--host', settings.biliHost, '--port', String(settings.biliPort)]
-          : ['start', '--host', settings.biliHost, '--port', String(settings.biliPort)];
-
-      child = spawnImpl(cmd, args, {
+      child = spawnImpl(invocation.command, invocation.args, {
+        ...invocation.options,
         detached: true,
         stdio: ['ignore', stdoutFd, stdoutFd],
-        shell: false,
         env: {
           ...augmentedEnv,
           BILI_CONFIG_FILE: paths.biliConfigPath,
@@ -451,7 +465,7 @@ export function createBiliManager({
           ACP_LOG_FILE: paths.biliLogPath,
         },
       });
-      child.unref();
+      child.unref?.();
     } finally {
       closeSync(stdoutFd);
     }

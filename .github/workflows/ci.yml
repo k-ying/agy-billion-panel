@@ -7,18 +7,43 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [20, 22]
+        include:
+          - os: ubuntu-latest
+            node-version: 20
+          - os: ubuntu-latest
+            node-version: 22
+          - os: macos-latest
+            node-version: 22
+          - os: windows-latest
+            node-version: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
-      - name: Syntax check
+      - name: Syntax check (ESM & frontend)
         run: npm run check
-      - name: Shell script check
-        run: bash -n install.sh && bash -n scripts/create-macos-launcher.sh
+      - name: Shell script check (POSIX)
+        if: runner.os != 'Windows'
+        run: bash -n install.sh scripts/create-macos-launcher.sh scripts/create-linux-launcher.sh
+      - name: PowerShell script syntax check (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $files = @('install.ps1', 'scripts/create-windows-launcher.ps1')
+          foreach ($f in $files) {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$tokens, [ref]$errors)
+            if ($errors -and $errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$f : $($_.Message)" }
+              exit 1
+            }
+            Write-Host "PowerShell AST OK: $f"
+          }
       - name: Run unit tests
         run: npm test

@@ -52,23 +52,45 @@ test('loadSettings and saveSettings round-trip atomically', () => {
   }
 });
 
-test('resolvePaths formats platform DevToolsActivePort and biliBase', () => {
-  const mac = resolvePaths({ homeDir: '/Users/alice', platform: 'darwin' });
+test('resolvePaths formats platform DevToolsActivePort, XDG overrides, and biliBase', () => {
+  const mac = resolvePaths({ homeDir: '/Users/alice', platform: 'darwin', env: {} });
   assert.equal(
     mac.devToolsPortFile,
-    '/Users/alice/Library/Application Support/Antigravity/DevToolsActivePort'
+    join('/Users/alice', 'Library', 'Application Support', 'Antigravity', 'DevToolsActivePort')
   );
+  assert.equal(mac.devToolsPortCandidates.length, 2);
   assert.equal(mac.biliBase, 'http://127.0.0.1:18789');
 
   const linux = resolvePaths({
     homeDir: '/home/alice',
     platform: 'linux',
-    env: { XDG_CONFIG_HOME: '/home/alice/.cfg' },
+    env: {
+      XDG_CONFIG_HOME: '/home/alice/.cfg',
+      XDG_DATA_HOME: '/home/alice/.data',
+      XDG_STATE_HOME: '/home/alice/.state',
+      ANTIGRAVITY_GEMINI_DIR: '/home/alice/.custom-gemini',
+    },
     settings: { biliHost: '::1', biliPort: 18888 },
   });
-  assert.equal(linux.devToolsPortFile, '/home/alice/.cfg/Antigravity/DevToolsActivePort');
+  assert.equal(linux.devToolsPortFile, join('/home/alice/.cfg', 'Antigravity', 'DevToolsActivePort'));
+  assert.equal(linux.biliConfigPath, join('/home/alice/.cfg', 'billion-context', 'antigravity.json'));
+  assert.equal(linux.biliSessionsDir, join('/home/alice/.data', 'billion-context-antigravity'));
+  assert.equal(linux.biliStateDir, join('/home/alice/.state', 'billion-context-antigravity'));
+  assert.equal(linux.geminiPluginsDir, join('/home/alice/.custom-gemini', 'config', 'plugins'));
   assert.equal(linux.biliBase, 'http://[::1]:18888');
-  assert.equal(expandHome('~/.local', '/home/alice'), '/home/alice/.local');
+  assert.equal(expandHome('~/.local', '/home/alice'), join('/home/alice', '.local'));
+
+  const win = resolvePaths({
+    homeDir: 'C:\\Users\\alice',
+    platform: 'win32',
+    env: {
+      APPDATA: 'C:\\Users\\alice\\AppData\\Roaming',
+      LOCALAPPDATA: 'C:\\Users\\alice\\AppData\\Local',
+    },
+  });
+  assert.equal(win.devToolsPortCandidates.length, 4);
+  assert.ok(win.devToolsPortCandidates.some((p) => p.includes('Antigravity IDE')));
+  assert.ok(win.devToolsPortCandidates.some((p) => p.includes('Local')));
 });
 
 test('buildDefaultAntigravityBiliConfig configures 512K Antigravity route and thresholds', () => {

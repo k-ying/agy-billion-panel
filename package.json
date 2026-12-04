@@ -1,6 +1,6 @@
 {
   "name": "agy-billion-panel",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "Antigravity sidecar plugin for billion-context (bili) with built-in installer/updater, isolated proxy controls, and optional zero-patch CDP context sync for Claude Studio and Usage Monitor.",
@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check sidecars/panel/main.mjs && node --check sidecars/panel/mcp-keeper.mjs && node --check sidecars/panel/src/config.mjs && node --check sidecars/panel/src/bili-config-service.mjs && node --check sidecars/panel/src/plugin-detector.mjs && node --check sidecars/panel/src/plugin-updater.mjs && node --check sidecars/panel/src/session-service.mjs && node --check sidecars/panel/src/bili-manager.mjs && node --check sidecars/panel/src/cdp-sync.mjs && node --check sidecars/panel/web/app.js",
+    "check": "node --check sidecars/panel/main.mjs && node --check sidecars/panel/mcp-keeper.mjs && node --check sidecars/panel/src/platform-utils.mjs && node --check sidecars/panel/src/config.mjs && node --check sidecars/panel/src/bili-config-service.mjs && node --check sidecars/panel/src/launcher-service.mjs && node --check sidecars/panel/src/plugin-detector.mjs && node --check sidecars/panel/src/plugin-updater.mjs && node --check sidecars/panel/src/session-service.mjs && node --check sidecars/panel/src/bili-manager.mjs && node --check sidecars/panel/src/cdp-sync.mjs && node --check sidecars/panel/web/app.js",
     "validate": "agy plugin validate --strict ."
   }
 }

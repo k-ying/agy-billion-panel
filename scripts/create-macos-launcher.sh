@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Creates ~/Applications/Antigravity (CDP).app on macOS:
-# - Starts an isolated billion-context proxy on demand (127.0.0.1:18789)
+# - Starts an isolated billion-context proxy on demand (default 127.0.0.1:18789)
 # - Launches Antigravity with CLOUD_CODE_URL + --remote-debugging-port=0
 # - Automatically stops the isolated proxy after Antigravity exits
 
@@ -12,7 +12,16 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
 fi
 
 APP_NAME="${AGY_LAUNCHER_NAME:-Antigravity (CDP).app}"
-TARGET_APP="${AGY_APP_PATH:-/Applications/Antigravity.app}"
+if [[ -n "${AGY_APP_PATH:-}" ]]; then
+  TARGET_APP="${AGY_APP_PATH}"
+elif [[ -d "/Applications/Antigravity.app" ]]; then
+  TARGET_APP="/Applications/Antigravity.app"
+elif [[ -d "${HOME}/Applications/Antigravity.app" ]]; then
+  TARGET_APP="${HOME}/Applications/Antigravity.app"
+else
+  TARGET_APP="/Applications/Antigravity.app"
+fi
+
 OUT_APP="${HOME}/Applications/${APP_NAME}"
 BILI_HOST="${BILI_HOST:-127.0.0.1}"
 BILI_PORT="${BILI_PORT:-18789}"
@@ -23,8 +32,12 @@ if [[ ! -d "${TARGET_APP}" ]]; then
   exit 1
 fi
 
-NODE_BIN="$(command -v node || echo "${BILI_PREFIX}/bin/node")"
+NODE_BIN="${AGY_NODE_BIN:-$(command -v node || echo "${BILI_PREFIX}/bin/node")}"
 BILI_BIN="${BILI_PREFIX}/bin/bili"
+URL_HOST="${BILI_HOST}"
+if [[ "${URL_HOST}" == "::1" ]]; then
+  URL_HOST="[::1]"
+fi
 
 mkdir -p "${OUT_APP}/Contents/MacOS" "${OUT_APP}/Contents/Resources"
 
@@ -32,12 +45,12 @@ cat > "${OUT_APP}/Contents/MacOS/launcher" <<EOF
 #!/bin/sh
 BILI_HOST="${BILI_HOST}"
 BILI_PORT="${BILI_PORT}"
-BILI_URL="http://\${BILI_HOST}:\${BILI_PORT}"
+BILI_URL="http://${URL_HOST}:\${BILI_PORT}"
 BILI_BIN="${BILI_BIN}"
 NODE_BIN="${NODE_BIN}"
-BILI_CONFIG="\${HOME}/.config/billion-context/antigravity.json"
-BILI_SESSIONS="\${HOME}/.local/share/billion-context-antigravity"
-BILI_STATE="\${HOME}/.local/state/billion-context-antigravity"
+BILI_CONFIG="\${XDG_CONFIG_HOME:-\${HOME}/.config}/billion-context/antigravity.json"
+BILI_SESSIONS="\${XDG_DATA_HOME:-\${HOME}/.local/share}/billion-context-antigravity"
+BILI_STATE="\${XDG_STATE_HOME:-\${HOME}/.local/state}/billion-context-antigravity"
 BILI_LOG="\${BILI_STATE}/bili.log"
 BILI_PID_FILE="\${BILI_STATE}/bili.pid"
 WATCHER_PID_FILE="\${BILI_STATE}/watcher.pid"
@@ -148,7 +161,7 @@ cat > "${OUT_APP}/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.2.0</string>
+  <string>1.5.0</string>
   <key>LSUIElement</key>
   <true/>
 </dict>

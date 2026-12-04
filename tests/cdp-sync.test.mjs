@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
-import { buildTargetEvalScript, HOOK_VERSION } from '../sidecars/panel/src/cdp-sync.mjs';
+import {
+  buildTargetEvalScript,
+  HOOK_VERSION,
+  isMainPageUrl,
+  parseDevToolsActivePortText,
+  probeDevToolsPort,
+  readCdpPortCandidates,
+} from '../sidecars/panel/src/cdp-sync.mjs';
 
 function createMainSandbox() {
   const origAnalyze = (trajObj, opts) => ({
@@ -272,4 +282,69 @@ test('Claude Studio patch scales chatMsgTokens, toolResultsTokens, topSteps, and
   assert.ok(out.toolResultsTokens > 40000 && out.toolResultsTokens < 50000);
   assert.ok(out.topSteps[0].tokens < 30000);
   assert.ok(out.toolBreakdown[0].tokens < 30000);
+});
+
+test('DevTools port discovery validates browserWsPath, caches stale ports, and matches extended URLs', async () => {
+  const parsed = parseDevToolsActivePortText('54321\r\n/devtools/browser/abc-123\r\n');
+  assert.deepEqual(parsed, { port: 54321, browserWsPath: '/devtools/browser/abc-123' });
+  assert.equal(parseDevToolsActivePortText('not-a-port'), null);
+
+  assert.equal(isMainPageUrl('vscode-file://vscode-app/index.html'), true);
+  assert.equal(isMainPageUrl('file:///C:/Users/alice/index.html'), true);
+  assert.equal(isMainPageUrl('http://localhost:51234/index.html'), true);
+  assert.equal(isMainPageUrl('https://[::1]:51234/index.html'), true);
+  assert.equal(isMainPageUrl('https://example.com/'), false);
+
+  const dir = mkdtempSync(join(tmpdir(), 'agy-bp-cdp-probe-'));
+  try {
+    const staleFile = join(dir, 'DevToolsActivePort-stale');
+    const liveFile = join(dir, 'DevToolsActivePort-live');
+    writeFileSync(staleFile, '51111\n/devtools/browser/old-id\n');
+    writeFileSync(liveFile, '52222\n/devtools/browser/live-id\n');
+
+    const candidates = readCdpPortCandidates([staleFile, liveFile], { env: { AG_CDP_PORT: '50000' } });
+    assert.deepEqual(
+      candidates.map((c) => c.port),
+      [50000, 51111, 52222]
+    );
+
+    const calls = [];
+    const staleCache = new Map();
+    const mockFetch = async (url) => {
+      calls.push(String(url));
+      if (String(url).includes(':51111/')) {
+        // Stale port returns mismatched browser ID
+        return { ok: true, json: async () => ({ webSocketDebuggerUrl: 'ws://127.0.0.1:51111/devtools/browser/different-id' }) };
+      }
+      if (String(url).includes(':52222/')) {
+        return { ok: true, json: async () => ({ webSocketDebuggerUrl: 'ws://127.0.0.1:52222/devtools/browser/live-id' }) };
+      }
+      throw new Error('ECONNREFUSED');
+    };
+
+    const t0 = 1_000_000;
+    const found1 = await probeDevToolsPort({
+      candidates: [staleFile, liveFile],
+      env: {},
+      fetchImpl: mockFetch,
+      staleCache,
+      now: t0,
+    });
+    assert.equal(found1, 52222);
+    assert.equal(calls.length, 2);
+
+    // Second probe within 15s TTL skips stale port 51111 via negative cache!
+    const found2 = await probeDevToolsPort({
+      candidates: [staleFile, liveFile],
+      env: {},
+      fetchImpl: mockFetch,
+      staleCache,
+      now: t0 + 3000,
+    });
+    assert.equal(found2, 52222);
+    assert.equal(calls.length, 3);
+    assert.match(calls[2], /:52222\//);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
