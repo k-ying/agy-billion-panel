@@ -47,3 +47,19 @@ test('AInstall.md defines interactive dialog installation flow and READMEs refer
   assert.match(readmeEn, /AInstall\.md/);
   assert.match(readmeZh, /AInstall\.md/);
 });
+
+test('Settings view exposes mode-aware plugin self-updater card and backend routes', () => {
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  assert.match(html, /agy-billion-panel 插件本体更新/);
+  assert.match(html, /id="plugin-install-mode"/);
+  assert.match(html, /id="btn-plugin-check"/);
+  assert.match(html, /id="btn-plugin-update"/);
+  assert.match(html, /id="btn-plugin-reload"/);
+  assert.match(js, /\/api\/plugin\/info/);
+  assert.match(js, /\/api\/plugin\/update/);
+  assert.match(js, /\/api\/plugin\/reload/);
+  assert.match(mainJs, /app\.api\('\/api\/plugin\/update'/);
+  assert.match(mainJs, /app\.api\('\/api\/plugin\/reload'/);
+});

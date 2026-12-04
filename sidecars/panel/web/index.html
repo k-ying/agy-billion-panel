@@ -181,7 +181,56 @@
         </div>
       </div>
 
-      <!-- 3. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
+      <!-- 3. agy-billion-panel Plugin Self-Updater -->
+      <div class="card settings-section">
+        <div class="section-head">
+          <div>
+            <div class="card-title">agy-billion-panel 插件本体更新</div>
+            <div class="muted-text">自动识别安装模式（Git 仓库 / 开发软链 / 目录拷贝），校验语法后安全更新，不覆盖个人配置。</div>
+          </div>
+        </div>
+
+        <div class="kv-list">
+          <div class="kv-row">
+            <span class="kv-key">当前版本</span>
+            <span id="plugin-current-ver" class="kv-val mono">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">远端最新版本</span>
+            <span id="plugin-latest-ver" class="kv-val mono">未检查</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">安装模式</span>
+            <span id="plugin-install-mode" class="kv-val mono">—</span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-key">更新方式</span>
+            <span id="plugin-update-strategy" class="kv-val mono">—</span>
+          </div>
+        </div>
+
+        <div id="plugin-block-banner" class="notice warn" hidden></div>
+        <div id="plugin-reload-banner" class="notice warn" hidden>
+          <span>磁盘上的插件版本与当前运行进程不一致，点击「重载插件」或重启 Antigravity 后生效。</span>
+        </div>
+
+        <div class="action-grid">
+          <button id="btn-plugin-check" type="button">🔍 检查插件更新</button>
+          <button id="btn-plugin-update" class="primary" type="button">⬇️ 一键更新插件</button>
+          <button id="btn-plugin-reload" type="button">🔄 重载插件</button>
+          <button id="btn-plugin-changelog" type="button">📋 更新日志</button>
+        </div>
+
+        <div id="plugin-job-box" class="job-box" hidden>
+          <div class="job-head">
+            <span id="plugin-job-status" class="card-title">更新日志</span>
+            <button id="btn-hide-plugin-job" type="button" class="mini-toggle">收起</button>
+          </div>
+          <pre id="plugin-job-logs" class="job-logs"></pre>
+        </div>
+      </div>
+
+      <!-- 4. Antigravity Compression Config Editor & Anti-Pitfall Diagnostics -->
       <div class="card settings-section">
         <div class="section-head">
           <div>

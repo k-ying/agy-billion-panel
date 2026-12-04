@@ -8,6 +8,8 @@ const state = {
   lastData: null,
   jobTimer: null,
   jobBoxDismissed: false,
+  pluginJobTimer: null,
+  pluginJobBoxDismissed: false,
   toastTimer: null,
   cfgDirty: false,
   cfgHydrated: false,
@@ -229,6 +231,96 @@ function renderBiliManager(info) {
   renderJobBox(info.job);
 }
 
+function renderPluginJobBox(job) {
+  const box = document.getElementById('plugin-job-box');
+  const statusEl = document.getElementById('plugin-job-status');
+  const logsEl = document.getElementById('plugin-job-logs');
+
+  if (!job || job.state === 'idle' || (state.pluginJobBoxDismissed && job.state !== 'running')) {
+    box.hidden = true;
+    return;
+  }
+
+  box.hidden = false;
+  const labelMap = {
+    running: '⏳ 正在更新 agy-billion-panel 插件…',
+    succeeded: '✅ 插件更新完成',
+    failed: `❌ 更新失败：${job.error || '未知错误'}`,
+  };
+  statusEl.textContent = labelMap[job.state] || job.state;
+  logsEl.textContent = Array.isArray(job.logs) ? job.logs.join('\n') : '';
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function renderPluginUpdater(info) {
+  if (!info) return;
+
+  const currentEl = document.getElementById('plugin-current-ver');
+  const latestEl = document.getElementById('plugin-latest-ver');
+  const modeEl = document.getElementById('plugin-install-mode');
+  const strategyEl = document.getElementById('plugin-update-strategy');
+  const blockBanner = document.getElementById('plugin-block-banner');
+  const reloadBanner = document.getElementById('plugin-reload-banner');
+
+  const btnCheck = document.getElementById('btn-plugin-check');
+  const btnUpdate = document.getElementById('btn-plugin-update');
+  const btnReload = document.getElementById('btn-plugin-reload');
+
+  if (info.reloadRequired) {
+    currentEl.textContent = `运行 v${info.runningVersion || '?'} · 磁盘 v${info.diskVersion || '?'}`;
+  } else {
+    currentEl.textContent = `v${info.diskVersion || info.runningVersion || '?'}`;
+  }
+
+  if (info.latestVersion) {
+    latestEl.textContent = info.updateAvailable
+      ? `v${info.latestVersion} (有更新)`
+      : `v${info.latestVersion} (最新)`;
+  } else if (info.latestError) {
+    latestEl.textContent = `检查失败 (${info.latestError})`;
+  } else {
+    latestEl.textContent = '未检查';
+  }
+
+  const branchSuffix = info.git?.branch ? ` · ${info.git.branch}` : '';
+  const dirtySuffix = info.git?.dirty ? ` · ${info.git.dirtyCount} 处未提交` : '';
+  modeEl.textContent = `${info.installModeLabel || info.installMode || '—'}${branchSuffix}${dirtySuffix}`;
+
+  strategyEl.textContent =
+    info.updateStrategy === 'git-ff' ? 'git pull --ff-only + 语法校验' : '源码包预检 + 安全替换';
+
+  if (!info.canAutoUpdate && info.blockReason) {
+    blockBanner.hidden = false;
+    blockBanner.textContent = info.blockReason;
+  } else {
+    blockBanner.hidden = true;
+    blockBanner.textContent = '';
+  }
+
+  reloadBanner.hidden = !info.reloadRequired;
+
+  const jobRunning = info.job?.state === 'running';
+  btnCheck.disabled = jobRunning;
+  btnUpdate.disabled = jobRunning || !info.canAutoUpdate;
+  if (jobRunning) {
+    btnUpdate.textContent = '⏳ 更新中…';
+  } else if (!info.canAutoUpdate) {
+    btnUpdate.textContent = '🔒 自动更新已锁定';
+  } else if (info.updateAvailable && info.latestVersion) {
+    btnUpdate.textContent = `⬆️ 更新到 v${info.latestVersion}`;
+  } else {
+    btnUpdate.textContent = '⬇️ 一键更新插件';
+  }
+
+  btnReload.classList.toggle('primary', Boolean(info.reloadRequired));
+  btnReload.disabled = jobRunning;
+  btnReload.title = info.canReloadViaCli
+    ? '通过 agy CLI 重载插件进程'
+    : '未检测到 agy CLI，点击查看手动重载提示';
+
+  renderPluginJobBox(info.job);
+}
+
 function renderBiliConfig(cfg, { forceSync = false } = {}) {
   if (!cfg) return;
 
@@ -343,6 +435,7 @@ function renderOverview(data) {
   renderCompanionToggle('cs', plugins.claudeStudio, settings.injectClaudeStudio, '同步右下角圆环与顶栏上下文占用');
   renderCompanionToggle('um', plugins.usageMonitor, settings.injectUsageMonitor, '同步侧栏主代理上下文窗口与顶栏胶囊');
   renderBiliManager(biliInfo);
+  renderPluginUpdater(data.pluginUpdate);
   renderBiliConfig(data.biliConfig);
 
   // Sync status summary
@@ -464,6 +557,34 @@ function startJobPolling() {
   }, 800);
 }
 
+function startPluginJobPolling() {
+  if (state.pluginJobTimer) return;
+  state.pluginJobTimer = setInterval(async () => {
+    try {
+      const res = await apiPost('/api/plugin/job');
+      const job = res?.job;
+      renderPluginJobBox(job);
+      if (!job || job.state !== 'running') {
+        clearInterval(state.pluginJobTimer);
+        state.pluginJobTimer = null;
+        if (job?.state === 'succeeded') {
+          showToast(
+            job.newVersion && job.newVersion !== job.previousVersion
+              ? `插件已更新至 v${job.newVersion}，请点击「重载插件」生效`
+              : '插件已同步至最新代码'
+          );
+        } else if (job?.state === 'failed') {
+          showToast(`插件更新失败: ${job.error || 'unknown'}`);
+        }
+        await refresh();
+      }
+    } catch {
+      clearInterval(state.pluginJobTimer);
+      state.pluginJobTimer = null;
+    }
+  }, 800);
+}
+
 async function refresh() {
   const pill = document.getElementById('status-pill');
   const list = document.getElementById('session-list');
@@ -473,6 +594,9 @@ async function refresh() {
     renderOverview(data);
     if (data?.biliInfo?.job?.state === 'running') {
       startJobPolling();
+    }
+    if (data?.pluginUpdate?.job?.state === 'running') {
+      startPluginJobPolling();
     }
   } catch (err) {
     pill.className = 'pill err';
@@ -591,6 +715,66 @@ function bindEvents() {
   document.getElementById('btn-hide-job').addEventListener('click', () => {
     state.jobBoxDismissed = true;
     document.getElementById('bili-job-box').hidden = true;
+  });
+
+  document.getElementById('btn-plugin-check').addEventListener('click', async () => {
+    const btn = document.getElementById('btn-plugin-check');
+    btn.disabled = true;
+    btn.textContent = '⏳ 检查中…';
+    try {
+      const res = await apiPost('/api/plugin/info', { checkUpdates: true });
+      if (res.ok && res.info) {
+        if (state.lastData) state.lastData.pluginUpdate = res.info;
+        renderPluginUpdater(res.info);
+        if (res.info.latestError) {
+          showToast(`检查插件更新失败: ${res.info.latestError}`);
+        } else if (res.info.updateAvailable) {
+          showToast(`发现插件新版本 v${res.info.latestVersion}`);
+        } else if (res.info.latestVersion) {
+          showToast(`插件已是最新版本 v${res.info.latestVersion}`);
+        }
+      }
+    } catch (err) {
+      showToast(`检查失败: ${err?.message || 'unknown'}`);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '🔍 检查插件更新';
+    }
+  });
+
+  document.getElementById('btn-plugin-update').addEventListener('click', async () => {
+    state.pluginJobBoxDismissed = false;
+    try {
+      const res = await apiPost('/api/plugin/update', {});
+      if (!res.ok) {
+        showToast(res.error || '启动插件更新失败');
+        return;
+      }
+      renderPluginJobBox(res.job);
+      startPluginJobPolling();
+      showToast('正在更新 agy-billion-panel…');
+    } catch (err) {
+      showToast(`启动失败: ${err?.message || 'unknown'}`);
+    }
+  });
+
+  document.getElementById('btn-hide-plugin-job').addEventListener('click', () => {
+    state.pluginJobBoxDismissed = true;
+    document.getElementById('plugin-job-box').hidden = true;
+  });
+
+  document.getElementById('btn-plugin-reload').addEventListener('click', async () => {
+    try {
+      const res = await apiPost('/api/plugin/reload', {});
+      showToast(res.ok ? res.message || '正在重载插件…' : res.error || '重载失败');
+    } catch (err) {
+      showToast(`重载失败: ${err?.message || 'unknown'}`);
+    }
+  });
+
+  document.getElementById('btn-plugin-changelog').addEventListener('click', async () => {
+    const res = await apiPost('/api/plugin/changelog', {});
+    if (!res.ok) showToast(`打开更新日志失败: ${res.error || 'unknown'}`);
   });
 
   document.getElementById('btn-proxy-start').addEventListener('click', async () => {

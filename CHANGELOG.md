@@ -4,6 +4,18 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-04
+
+### Added
+- **Built-in Mode-Aware Plugin Self-Updater (`⚙️ Settings → agy-billion-panel 插件本体更新`)**:
+  - New zero-dependency [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) and sidecar APIs (`/api/plugin/info`, `/api/plugin/update`, `/api/plugin/job`, `/api/plugin/reload`, `/api/plugin/changelog`).
+  - Checks remote `raw.githubusercontent.com/k-ying/agy-billion-panel/main/plugin.json` (no GitHub API rate limit) with automatic fallback to GitHub Releases API.
+  - Automatically detects installation mode and picks the matching safe upgrade strategy:
+    - **Git Clone (`git-clone`) & Dev Symlink (`git-symlink`)**: Enforces clean-worktree, allowed-branch (`main`/`master`/`release/*`), and fast-forward-only (`git merge-base --is-ancestor` + `git pull --ff-only`) guards so local uncommitted edits or unpushed commits are never overwritten; supports shallow (`--depth 1`) clones created by `install.sh`.
+    - **Copy / Symlink-Copy (`copy` / `symlink-copy`, no `.git`)**: Downloads the official GitHub tarball to a temporary directory, verifies manifest identity and runs `node --check` on every `.mjs`/`.js` script *before* touching live files, then performs a rollback-safe bundle swap while keeping all user settings (`~/.gemini/antigravity/plugin_data/`) and proxy configs untouched.
+  - Automatically detects disk vs running process version mismatch (`reloadRequired`), exposes a one-click **「🔄 重载插件」** action via detached `agy plugin disable && enable` (with graceful manual fallback if `agy` CLI is absent), and links directly to `CHANGELOG.md`.
+  - Added full unit test suite in [`tests/plugin-updater.test.mjs`](tests/plugin-updater.test.mjs) covering all 4 install modes, shallow clones, dirty worktrees, diverged branches, corrupted tarballs, and reload spawning.
+
 ## [1.3.4] - 2026-12-04
 
 ### Fixed

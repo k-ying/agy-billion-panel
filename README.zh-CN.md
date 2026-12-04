@@ -128,6 +128,7 @@ agy plugin enable agy-billion-panel
 | **CDP 真实上下文桥接** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | 单主锁协调，读取 `contextBest` 实现防闪跳、可逆还原（`__biliOrig`）的运行时同步 |
 | **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`、检测漏配模型与外部思考模型输出预算 |
 | **内置 `bili` 管理器** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | 检查 npm 最新版、非阻塞安装更新（`~/.local`）以及 `inFlight` 安全的代理启停 |
+| **插件本体自更新器** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | 按安装模式自动分流更新（Git 快进保护 / 拷贝模式源码包预检安全替换）+ 一键 CLI 重载 |
 | **伴生插件检测器** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | 实时检测 `agy-claude-studio` 与 `usage-monitor` 的安装及启用状态 |
 | **macOS 按需启动器** | [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh) | 生成 `~/Applications/Antigravity (CDP).app`，随宿主按需启停 `bili` |
 
@@ -143,6 +144,20 @@ agy plugin enable agy-billion-panel
 | **Claude Studio** (`agy-claude-studio`) | 未安装或已禁用 | 关闭且**置灰不可点击** | 默认完全不注入 |
 | **Usage Monitor** (`usage-monitor`) | 已安装且启用 | 可交互（默认开启） | 拦截 Sidecar 与 Overlay 的 `/api/telemetry`，关闭开关立即还原原函数 |
 | **Usage Monitor** (`usage-monitor`) | 未安装或已禁用 | 关闭且**置灰不可点击** | 默认完全不注入 |
+
+---
+
+## 插件本体一键更新
+
+在 **⚙️ 设置 → agy-billion-panel 插件本体更新** 卡片中可直接检查版本并一键更新（通过 `raw.githubusercontent.com` 检查，不吃 GitHub API 限流，失败自动回退 Releases API），并根据当前安装模式自动选择安全策略：
+
+| 安装模式 | 识别特征 | 更新策略 | 安全防线 |
+| :--- | :--- | :--- | :--- |
+| **Git 仓库安装**（远程 `install.sh` / `git clone`） | 插件目录自带 `.git` | `git fetch` + `git pull --ff-only` + `node --check` | 兼容 `install.sh` 的 `--depth 1` 浅克隆；拦截脏工作区与本地分叉提交 |
+| **Git 开发软链**（`./install.sh --link`） | 软链指向本地 `.git` 仓库 | `git fetch` + `git pull --ff-only` + `node --check` | 检测到未提交改动或非主分支时自动锁定更新，防止覆盖开发代码 |
+| **目录拷贝安装**（本地 `./install.sh` / 手动解压） | 目录中无 `.git` | 下载 GitHub 源码包 → 临时目录解压 → `node --check` 预检 → 可回滚安全替换 | 语法异常在替换前直接拦截，绝不破坏现网插件；不动 `~/.gemini/antigravity/plugin_data/` 个人配置 |
+
+更新完成后若磁盘版本与当前运行进程不一致，卡片会自动弹出横幅提示，点击 **🔄 重载插件**（调用 `agy plugin disable && enable`）或重启 Antigravity 即可生效。
 
 ---
 
@@ -211,7 +226,7 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（19 项）
+npm test           # 运行 Node 原生单元测试（31 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 

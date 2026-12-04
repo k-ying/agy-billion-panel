@@ -8,6 +8,7 @@ import { createBiliManager } from './src/bili-manager.mjs';
 import { startCdpSync } from './src/cdp-sync.mjs';
 import { loadSettings, PLUGIN_ID, PLUGIN_VERSION, resolvePaths, saveSettings } from './src/config.mjs';
 import { detectCompanionPlugins, resolveEffectiveInjection } from './src/plugin-detector.mjs';
+import { createPluginUpdater } from './src/plugin-updater.mjs';
 import { fetchBiliOverview } from './src/session-service.mjs';
 
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,7 @@ function serveWebAsset(filename, contentType) {
 const app = new SidecarApp();
 const cdpSync = startCdpSync();
 const biliManager = createBiliManager({ getSettings: () => loadSettings() });
+const pluginUpdater = createPluginUpdater({ runningVersion: PLUGIN_VERSION });
 
 app.page('/', () => serveWebAsset('index.html', 'text/html; charset=utf-8'));
 app.page('/styles.css', () => serveWebAsset('styles.css', 'text/css; charset=utf-8'));
@@ -61,9 +63,10 @@ app.api('/api/overview', async () => {
   const plugins = detectCompanionPlugins();
   const effectiveInjection = resolveEffectiveInjection(settings, plugins);
 
-  const [overview, biliInfo] = await Promise.all([
+  const [overview, biliInfo, pluginUpdate] = await Promise.all([
     fetchBiliOverview(paths.biliBase),
     biliManager.getInfo({ checkUpdates: false }),
+    pluginUpdater.getInfo({ checkUpdates: false }),
   ]);
 
   const biliConfig = readBiliConfigSummary({
@@ -80,6 +83,7 @@ app.api('/api/overview', async () => {
     sync: cdpSync.getStatus(),
     biliInfo,
     biliConfig,
+    pluginUpdate,
   };
 }, 'POST');
 
@@ -205,6 +209,31 @@ app.api('/api/bili/proxy', async (data) => {
   }
   const info = await biliManager.getInfo({ checkUpdates: false });
   return { ...result, info };
+}, 'POST');
+
+app.api('/api/plugin/info', async (data) => {
+  const info = await pluginUpdater.getInfo({ checkUpdates: Boolean(data?.checkUpdates) });
+  return { ok: true, info };
+}, 'POST');
+
+app.api('/api/plugin/update', async () => {
+  try {
+    return pluginUpdater.startUpdate();
+  } catch (err) {
+    return { ok: false, error: err?.message || '启动插件更新失败', job: pluginUpdater.getJob() };
+  }
+}, 'POST');
+
+app.api('/api/plugin/job', async () => ({
+  ok: true,
+  job: pluginUpdater.getJob(),
+}), 'POST');
+
+app.api('/api/plugin/reload', async () => pluginUpdater.reloadPlugin(), 'POST');
+
+app.api('/api/plugin/changelog', async () => {
+  const info = await pluginUpdater.getInfo({ checkUpdates: false });
+  return openExternalTarget(info.changelogUrl);
 }, 'POST');
 
 app.api('/api/open-web', async (data) => {

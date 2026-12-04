@@ -128,6 +128,7 @@ Running `billion-context` behind Antigravity unlocks dramatic token savings, but
 | **CDP Context Bridge** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | Single-owner lock-coordinated CDP injector using `contextBest` with reversible `__biliOrig` hooks |
 | **Hot Config & Diagnostics** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | Atomic `antigravity.json` editor, missing-model detector, and external summary budget guardrails |
 | **Built-in `bili` Manager** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | npm update checker, non-blocking installer/updater (`~/.local`), and `inFlight`-safe proxy controls |
+| **Plugin Self-Updater** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | Mode-aware one-click plugin updater (`git pull --ff-only` with dirty/diverge guards, or pre-flight-checked tarball swap for copy installs) + CLI reload |
 | **Companion Detector** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | Detects install & enabled state for `agy-claude-studio` and `usage-monitor` |
 | **macOS On-Demand Launcher** | [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh) | Builds `~/Applications/Antigravity (CDP).app` with auto-start & exit-watcher cleanup |
 
@@ -143,6 +144,20 @@ In **⚙️ Settings → Third-Party Context Plugin Injection**:
 | **Claude Studio** (`agy-claude-studio`) | Not installed or disabled | Unchecked & **greyed out** | Never injected |
 | **Usage Monitor** (`usage-monitor`) | Installed & enabled | Interactive (default ON) | Intercepts `/api/telemetry` in sidecar & overlay; unwraps immediately when toggled OFF |
 | **Usage Monitor** (`usage-monitor`) | Not installed or disabled | Unchecked & **greyed out** | Never injected |
+
+---
+
+## Updating `agy-billion-panel`
+
+Open **⚙️ Settings → agy-billion-panel Self-Update** (`agy-billion-panel 插件本体更新`) to check for new versions and update in one click. The updater automatically detects how the plugin was installed:
+
+| Install Mode | Detection | Update Strategy | Safety Guards |
+| :--- | :--- | :--- | :--- |
+| **Git Clone** (`curl ... install.sh \| bash` / `git clone`) | Regular dir with `.git` | `git fetch` + `git pull --ff-only` + `node --check` | Handles `--depth 1` shallow clones; blocks dirty worktrees & diverged commits |
+| **Dev Symlink** (`./install.sh --link`) | Symlink pointing to `.git` repo | `git fetch` + `git pull --ff-only` + `node --check` | Automatically locks auto-update when local repo has uncommitted changes or non-main branch |
+| **Directory Copy** (local `./install.sh` or ZIP extract) | No `.git` directory | GitHub tarball download → temp extract → pre-flight `node --check` → rollback-safe swap | Rejects invalid/syntax-broken archives before touching live files; preserves all user settings |
+
+After an update completes, click **🔄 Reload Plugin** (uses `agy plugin disable && enable`) or restart Antigravity to load the new backend process.
 
 ---
 
@@ -211,7 +226,7 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (19 tests)
+npm test           # Run built-in node:test unit suite (31 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 
