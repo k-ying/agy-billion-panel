@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
   buildDefaultAntigravityBiliConfig,
@@ -72,11 +72,11 @@ test('resolvePaths formats platform DevToolsActivePort, XDG overrides, and biliB
     },
     settings: { biliHost: '::1', biliPort: 18888 },
   });
-  assert.equal(linux.devToolsPortFile, join('/home/alice/.cfg', 'Antigravity', 'DevToolsActivePort'));
-  assert.equal(linux.biliConfigPath, join('/home/alice/.cfg', 'billion-context', 'antigravity.json'));
-  assert.equal(linux.biliSessionsDir, join('/home/alice/.data', 'billion-context-antigravity'));
-  assert.equal(linux.biliStateDir, join('/home/alice/.state', 'billion-context-antigravity'));
-  assert.equal(linux.geminiPluginsDir, join('/home/alice/.custom-gemini', 'config', 'plugins'));
+  assert.equal(linux.devToolsPortFile, join(resolve('/home/alice/.cfg'), 'Antigravity', 'DevToolsActivePort'));
+  assert.equal(linux.biliConfigPath, join(resolve('/home/alice/.cfg'), 'billion-context', 'antigravity.json'));
+  assert.equal(linux.biliSessionsDir, join(resolve('/home/alice/.data'), 'billion-context-antigravity'));
+  assert.equal(linux.biliStateDir, join(resolve('/home/alice/.state'), 'billion-context-antigravity'));
+  assert.equal(linux.geminiPluginsDir, join(resolve('/home/alice/.custom-gemini'), 'config', 'plugins'));
   assert.equal(linux.biliBase, 'http://[::1]:18888');
   assert.equal(expandHome('~/.local', '/home/alice'), join('/home/alice', '.local'));
 
