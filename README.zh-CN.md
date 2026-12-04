@@ -14,7 +14,7 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#快速开始)
 [![MIT License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
 
-[English](README.md) · 简体中文 · [快速开始](#快速开始) · [AI 一键安装](AInstall.md) · [架构总览](#架构总览) · [第三方插件同步](#第三方上下文插件注入设置) · [推荐配置](#推荐配置参数速查) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
+[English](README.md) · 简体中文 · [AI 一键安装](#ai-一键安装) · [手动安装](#快速开始) · [架构总览](#架构总览) · [第三方插件同步](#第三方上下文插件注入设置) · [推荐配置](#推荐配置参数速查) · [常见问题](#常见问题) · [更新日志](CHANGELOG.md)
 
 </div>
 
@@ -28,11 +28,24 @@
 
 ---
 
+## AI 一键安装
+
+直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS 启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
+
+```text
+请帮我为当前电脑的 Google Antigravity 安装并配置 agy-billion-panel 插件（https://github.com/k-ying/agy-billion-panel.git）和依赖的 billion-context 代理，具体参照 agy-billion-panel 仓库下的 AInstall.md 文档。
+```
+
+> [!NOTE]
+> 完整的交互选项说明与防踩坑规范均维护在 [`AInstall.md`](AInstall.md) 中，保持主页简洁易复制。
+
+---
+
 ## 快速开始
 
 **环境要求：** **Node.js >= 20** 与 **Google Antigravity**（Desktop 2.0 / IDE），插件本身无需 `npm install`。
 
-### 一行命令安装（推荐）
+### 手动一行命令安装
 
 自动安装到 `~/.gemini/config/plugins/agy-billion-panel`，并在检测到 `agy` CLI 时自动运行 `agy plugin validate --strict`：
 
@@ -79,19 +92,6 @@ agy plugin enable agy-billion-panel
 ```
 
 </details>
-
----
-
-## AI 一键安装
-
-直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS 启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
-
-```text
-请帮我为当前电脑的 Google Antigravity 安装并配置 agy-billion-panel 插件（https://github.com/k-ying/agy-billion-panel.git）和依赖的 billion-context 代理，具体参照 agy-billion-panel 仓库下的 AInstall.md 文档。
-```
-
-> [!NOTE]
-> 完整的交互选项说明与防踩坑规范均维护在 [`AInstall.md`](AInstall.md) 中，保持主页简洁易复制。
 
 ---
 

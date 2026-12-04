@@ -14,7 +14,7 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-64748B?style=flat-square&labelColor=0F172A)](#quick-start)
 [![MIT License](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=0F172A)](LICENSE)
 
-English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [AI Install](AInstall.md) · [Architecture](#architecture) · [Companion Sync](#companion-plugin-sync) · [Recommended Config](#recommended-configuration) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
+English · [简体中文](README.zh-CN.md) · [AI Install](#ai-assisted-one-click-setup) · [Manual Install](#quick-start) · [Architecture](#architecture) · [Companion Sync](#companion-plugin-sync) · [Recommended Config](#recommended-configuration) · [FAQ](#faq) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -28,11 +28,24 @@ English · [简体中文](README.zh-CN.md) · [Quick Start](#quick-start) · [AI
 
 ---
 
+## AI-Assisted One-Click Setup
+
+Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, macOS launcher), then install and configure everything automatically with all anti-pitfall guardrails applied:
+
+```text
+Please install and configure the agy-billion-panel plugin (https://github.com/k-ying/agy-billion-panel.git) and its billion-context proxy dependency for Google Antigravity on this machine. Follow AInstall.md in the repository: first ask me to choose the installation options interactively, then complete the setup automatically.
+```
+
+> [!NOTE]
+> Full interactive options and anti-pitfall rules live in [`AInstall.md`](AInstall.md) so the prompt stays short and easy to paste.
+
+---
+
 ## Quick Start
 
 **Requirements:** **Node.js >= 20** and **Google Antigravity** (Desktop 2.0 / IDE). No `npm install` is needed for the plugin itself.
 
-### One-Command Install (Recommended)
+### Manual One-Command Install
 
 Installs the plugin to `~/.gemini/config/plugins/agy-billion-panel` and automatically runs `agy plugin validate --strict` when `agy` is available:
 
@@ -79,19 +92,6 @@ agy plugin enable agy-billion-panel
 ```
 
 </details>
-
----
-
-## AI-Assisted One-Click Setup
-
-Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, macOS launcher), then install and configure everything automatically with all anti-pitfall guardrails applied:
-
-```text
-Please install and configure the agy-billion-panel plugin (https://github.com/k-ying/agy-billion-panel.git) and its billion-context proxy dependency for Google Antigravity on this machine. Follow AInstall.md in the repository: first ask me to choose the installation options interactively, then complete the setup automatically.
-```
-
-> [!NOTE]
-> Full interactive options and anti-pitfall rules live in [`AInstall.md`](AInstall.md) so the prompt stays short and easy to paste.
 
 ---
 
