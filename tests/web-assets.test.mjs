@@ -123,3 +123,21 @@ test('Settings config save & reload trigger bili POST /__bili/config/reload and 
   assert.match(mainJs, /app\.api\('\/api\/bili\/config\/reload'/);
   assert.match(ainstall, /\/__bili\/config\/reload/);
 });
+
+test('Settings tab renders subtle orange update indicator dots and daily auto-check toggle', () => {
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const css = readFileSync(join(WEB_DIR, 'styles.css'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+
+  assert.match(html, /id="tab-settings-dot"/);
+  assert.match(html, /id="dot-plugin-update"/);
+  assert.match(html, /id="dot-bili-core"/);
+  assert.match(html, /id="toggle-auto-update"/);
+  assert.match(css, /\.tab-update-dot\s*\{/);
+  assert.match(css, /\.update-dot\s*\{/);
+  assert.match(js, /function renderUpdateIndicators\(/);
+  assert.match(js, /autoCheckUpdates/);
+  assert.match(mainJs, /createUpdateScheduler/);
+  assert.match(mainJs, /autoCheckUpdates/);
+});

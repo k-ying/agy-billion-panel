@@ -4,6 +4,19 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.3] - 2026-12-06
+
+### Added
+- **Silent Daily Background Update Checker & Settings Tab Orange Dot**:
+  - Added [`sidecars/panel/src/update-scheduler.mjs`](sidecars/panel/src/update-scheduler.mjs) to check for newer releases of both `agy-billion-panel` and `billion-context` silently in the background (~10s after sidecar startup, then throttled to once per 24 hours).
+  - Persists successful check timestamps and versions to `~/.gemini/antigravity/plugin_data/agy-billion-panel/update-cache.json` (hydrated immediately on startup so `/api/overview` never blocks on network I/O, and shared with manual **🔍 检查更新** clicks).
+  - Silent background failures (offline / timeout / rate limit) never pollute UI error banners and back off automatically.
+  - Added a subtle orange indicator dot (`#tab-settings-dot`) on the **⚙️ 设置** tab (with tooltip summarizing pending updates / reload / proxy restart items) plus matching orange dots on the collapsed **agy-billion-panel 插件本体更新** and **Billion Context 本体安装与更新** cards; clears automatically once updated.
+  - Added an **每日静默检查更新** (`autoCheckUpdates`, default `true`) toggle inside **⚙️ 设置 → agy-billion-panel 插件本体更新**.
+- **Tests & Documentation**:
+  - Added unit tests in [`tests/update-scheduler.test.mjs`](tests/update-scheduler.test.mjs) and updated [`tests/config.test.mjs`](tests/config.test.mjs) and [`tests/web-assets.test.mjs`](tests/web-assets.test.mjs).
+  - Updated [`README.md`](README.md) and [`README.zh-CN.md`](README.zh-CN.md) (including Star History embed parameters).
+
 ## [1.5.2] - 2026-12-06
 
 ### Fixed

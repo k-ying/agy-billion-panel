@@ -142,6 +142,7 @@ agy plugin enable agy-billion-panel
 | **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`（含 Windows 锁冲突回退）、保存后自动调用 `POST /__bili/config/reload` 热重载、检测漏配模型与外部思考模型配置 |
 | **内置 `bili` 管理器** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | 跨平台检查 npm 最新版、非阻塞安装更新（`~/.local`）、统一 `node <入口>` 启停与 `inFlight` 安全重启 |
 | **插件本体自更新器** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | 按安装模式分流更新（Git 快进保护 / POSIX `.tar.gz` 或 Windows PowerShell `.zip` 原地安全合并替换）+ 一键 CLI 重载 |
+| **每日静默更新检查** | [`sidecars/panel/src/update-scheduler.mjs`](sidecars/panel/src/update-scheduler.mjs) | 启动延迟 + 24 小时持久化节流（`update-cache.json`）后台静默检查插件与 `bili` 新版，并在「⚙️ 设置」旁亮起橙色小圆点 |
 | **伴生插件检测器** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | 实时检测 `agy-claude-studio` 与 `usage-monitor` 的安装及启用状态 |
 | **三平台独立启动器** | [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) → `scripts/create-*-launcher.*` | 设置页一键生成 macOS（`.app`）、Windows（无黑框独立 `.lnk`）、Linux（`.desktop` + `~/.local/bin/antigravity-cdp`）启动器 |
 
@@ -162,7 +163,7 @@ agy plugin enable agy-billion-panel
 
 ## 插件本体一键更新
 
-在 **⚙️ 设置 → agy-billion-panel 插件本体更新** 卡片中可直接检查版本并一键更新（通过 `raw.githubusercontent.com` 检查，不吃 GitHub API 限流，失败自动回退 Releases API），并根据当前安装模式自动选择安全策略：
+插件默认开启**每日静默检查更新**（启动约 10 秒后检查，按 24 小时写入 `update-cache.json` 节流，失败静默不打扰；发现插件或 `billion-context` 新版时在 **⚙️ 设置** 与对应折叠卡旁亮起橙色小圆点，可在卡片内随时开关）。在 **⚙️ 设置 → agy-billion-panel 插件本体更新** 卡片中可直接检查版本并一键更新（通过 `raw.githubusercontent.com` 检查，不吃 GitHub API 限流，失败自动回退 Releases API），并根据当前安装模式自动选择安全策略：
 
 | 安装模式 | 识别特征 | 更新策略 | 安全防线 |
 | :--- | :--- | :--- | :--- |
@@ -197,7 +198,7 @@ agy plugin enable agy-billion-panel
 | `bili` 配置文件 (`BILI_CONFIG_FILE`) | `~/.config/billion-context/antigravity.json` | `~/.config/billion-context/billion-context.json` |
 | 会话数据库 (`BILI_SESSIONS_DIR`) | `~/.local/share/billion-context-antigravity` | `~/.local/share/billion-context` |
 | 状态与日志 (`ACP_LOG_FILE`) | `~/.local/state/billion-context-antigravity/` | `~/.local/state/billion-context/` |
-| 插件设置文件 | `~/.gemini/antigravity/plugin_data/agy-billion-panel/settings.json` | — |
+| 插件设置与更新缓存 | `~/.gemini/antigravity/plugin_data/agy-billion-panel/{settings,update-cache}.json` | — |
 
 </details>
 
@@ -239,17 +240,17 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（45 项）
+npm test           # 运行 Node 原生单元测试（51 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 
 ## Star History
 
-<a href="https://www.star-history.com/#k-ying/agy-billion-panel&Date">
+<a href="https://www.star-history.com/#k-ying/agy-billion-panel&type=date&legend=top-left">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left" />
   </picture>
 </a>
 

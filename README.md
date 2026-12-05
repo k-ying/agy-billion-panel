@@ -142,6 +142,7 @@ Running `billion-context` behind Antigravity unlocks dramatic token savings, but
 | **Hot Config & Diagnostics** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | Atomic `antigravity.json` editor, automatic `POST /__bili/config/reload` hot-reload, missing-model detector, and external summary guardrails |
 | **Built-in `bili` Manager** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | Cross-platform npm update checker, non-blocking installer/updater (`~/.local`), direct `node <entry>` proxy launcher, and `inFlight`-safe controls |
 | **Plugin Self-Updater** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | Mode-aware one-click plugin updater (`git pull --ff-only` with dirty/diverge guards, or pre-flight-checked `.tar.gz`/`.zip` in-place merge swap) + CLI reload |
+| **Daily Update Scheduler** | [`sidecars/panel/src/update-scheduler.mjs`](sidecars/panel/src/update-scheduler.mjs) | Silent 24-hour background update checker with persistent `update-cache.json` hydration and subtle orange indicator dot on **⚙️ Settings** |
 | **Companion Detector** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | Detects install & enabled state for `agy-claude-studio` and `usage-monitor` |
 | **Cross-Platform Launchers** | [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) → `scripts/create-*-launcher.*` | One-click independent `Antigravity (CDP)` launcher generator for macOS (`.app`), Windows (`.lnk` via hidden `wscript`), and Linux (`.desktop` + `~/.local/bin/antigravity-cdp`) |
 
@@ -162,7 +163,7 @@ In **⚙️ Settings → Third-Party Context Plugin Injection**:
 
 ## Updating `agy-billion-panel`
 
-Open **⚙️ Settings → agy-billion-panel Self-Update** (`agy-billion-panel 插件本体更新`) to check for new versions and update in one click. The updater automatically detects how the plugin was installed:
+Open **⚙️ Settings → agy-billion-panel Self-Update** (`agy-billion-panel 插件本体更新`) to check for new versions and update in one click. By default, a silent background scheduler checks both `agy-billion-panel` and `billion-context` once every 24 hours (cached in `update-cache.json`) and lights up a subtle orange dot on **⚙️ Settings** when an update is available—configurable via the **每日静默检查更新** toggle. The updater automatically detects how the plugin was installed:
 
 | Install Mode | Detection | Update Strategy | Safety Guards |
 | :--- | :--- | :--- | :--- |
@@ -197,7 +198,7 @@ All parameters below can be inspected and hot-edited directly in **⚙️ Settin
 | `bili` Config (`BILI_CONFIG_FILE`) | `~/.config/billion-context/antigravity.json` | `~/.config/billion-context/billion-context.json` |
 | Sessions DB (`BILI_SESSIONS_DIR`) | `~/.local/share/billion-context-antigravity` | `~/.local/share/billion-context` |
 | State & Logs (`ACP_LOG_FILE`) | `~/.local/state/billion-context-antigravity/` | `~/.local/state/billion-context/` |
-| Plugin Settings | `~/.gemini/antigravity/plugin_data/agy-billion-panel/settings.json` | — |
+| Plugin Settings & Update Cache | `~/.gemini/antigravity/plugin_data/agy-billion-panel/{settings,update-cache}.json` | — |
 
 </details>
 
@@ -239,17 +240,17 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (45 tests)
+npm test           # Run built-in node:test unit suite (51 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 
 ## Star History
 
-<a href="https://www.star-history.com/#k-ying/agy-billion-panel&Date">
+<a href="https://www.star-history.com/#k-ying/agy-billion-panel&type=date&legend=top-left">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=k-ying/agy-billion-panel&type=date&legend=top-left" />
   </picture>
 </a>
 

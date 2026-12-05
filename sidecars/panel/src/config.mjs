@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 export const PLUGIN_ID = 'agy-billion-panel';
-export const PLUGIN_VERSION = '1.5.2';
+export const PLUGIN_VERSION = '1.5.3';
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   injectClaudeStudio: true,
   injectUsageMonitor: true,
   showInternalSessions: false,
+  autoCheckUpdates: true,
 });
 
 export function expandHome(inputPath, homeDir = homedir()) {
@@ -58,6 +59,10 @@ export function sanitizeSettings(raw = {}, fallback = DEFAULT_SETTINGS) {
       typeof input.showInternalSessions === 'boolean'
         ? input.showInternalSessions
         : Boolean(base.showInternalSessions),
+    autoCheckUpdates:
+      typeof input.autoCheckUpdates === 'boolean'
+        ? input.autoCheckUpdates
+        : Boolean(base.autoCheckUpdates),
   };
 }
 
@@ -116,6 +121,7 @@ export function resolvePaths({
     ? expandHome(explicitPluginData, homeDir)
     : join(geminiBaseDir, 'antigravity', 'plugin_data', PLUGIN_ID);
   const settingsPath = join(pluginDataDir, 'settings.json');
+  const updateCachePath = join(pluginDataDir, 'update-cache.json');
 
   // Align with billion-context's xdg() helper on Linux while preserving ~/.config / ~/.local defaults
   const xdgConfigBase = resolveXdgBase('XDG_CONFIG_HOME', ['.config'], homeDir, env);
@@ -139,6 +145,7 @@ export function resolvePaths({
     geminiBaseDir,
     pluginDataDir,
     settingsPath,
+    updateCachePath,
     geminiConfigPath: join(geminiBaseDir, 'config', 'config.json'),
     geminiPluginsDir: join(geminiBaseDir, 'config', 'plugins'),
     biliPrefixDir,

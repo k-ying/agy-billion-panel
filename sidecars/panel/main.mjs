@@ -15,6 +15,7 @@ import { getPlatformLauncherHint, openExternalTarget } from './src/platform-util
 import { detectCompanionPlugins, resolveEffectiveInjection } from './src/plugin-detector.mjs';
 import { createPluginUpdater } from './src/plugin-updater.mjs';
 import { fetchBiliOverview } from './src/session-service.mjs';
+import { createUpdateScheduler } from './src/update-scheduler.mjs';
 
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = join(PANEL_DIR, 'web');
@@ -36,8 +37,22 @@ function serveWebAsset(filename, contentType) {
 
 const app = new SidecarApp();
 const cdpSync = startCdpSync();
-const biliManager = createBiliManager({ getSettings: () => loadSettings() });
-const pluginUpdater = createPluginUpdater({ runningVersion: PLUGIN_VERSION });
+let updateScheduler = null;
+const biliManager = createBiliManager({
+  getSettings: () => loadSettings(),
+  onCacheUpdated: (entry) => updateScheduler?.recordBiliCheck(entry),
+});
+const pluginUpdater = createPluginUpdater({
+  runningVersion: PLUGIN_VERSION,
+  onCacheUpdated: (entry) => updateScheduler?.recordPluginCheck(entry),
+});
+updateScheduler = createUpdateScheduler({
+  getSettings: () => loadSettings(),
+  getCachePath: () => resolvePaths({ settings: loadSettings() }).updateCachePath,
+  pluginUpdater,
+  biliManager,
+});
+updateScheduler.start();
 const launcherService = createLauncherService({ getSettings: () => loadSettings() });
 
 app.page('/', () => serveWebAsset('index.html', 'text/html; charset=utf-8'));
@@ -107,6 +122,7 @@ app.api('/api/settings/update', async (data) => {
   if (typeof data?.injectClaudeStudio === 'boolean') patch.injectClaudeStudio = data.injectClaudeStudio;
   if (typeof data?.injectUsageMonitor === 'boolean') patch.injectUsageMonitor = data.injectUsageMonitor;
   if (typeof data?.showInternalSessions === 'boolean') patch.showInternalSessions = data.showInternalSessions;
+  if (typeof data?.autoCheckUpdates === 'boolean') patch.autoCheckUpdates = data.autoCheckUpdates;
   if (typeof data?.biliHost === 'string') patch.biliHost = data.biliHost;
   if (data?.biliPort !== undefined) patch.biliPort = Number(data.biliPort);
   if (typeof data?.biliPrefix === 'string') patch.biliPrefix = data.biliPrefix;
@@ -114,6 +130,9 @@ app.api('/api/settings/update', async (data) => {
   const settings = saveSettings(patch);
   const plugins = detectCompanionPlugins();
   await cdpSync.triggerNow();
+  if (patch.autoCheckUpdates === true) {
+    void updateScheduler.checkIfDue();
+  }
 
   return {
     ok: true,
@@ -305,6 +324,7 @@ let stopping = false;
 function shutdown() {
   if (stopping) return;
   stopping = true;
+  updateScheduler.stop();
   cdpSync.stop();
   try {
     app.stop?.();

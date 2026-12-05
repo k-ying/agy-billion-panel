@@ -1,7 +1,7 @@
 {
   "name": "agy-billion-panel",
   "displayName": "agy-billion-panel",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Antigravity sidecar panel for billion-context (bili) with built-in npm installer/updater, isolated proxy controls, and optional zero-patch CDP context sync for Claude Studio and Usage Monitor.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

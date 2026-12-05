@@ -26,7 +26,10 @@
     <nav class="tabs" aria-label="视图切换">
       <button id="tab-overview" class="tab active" type="button" data-tab="overview">📊 概览</button>
       <button id="tab-embed" class="tab" type="button" data-tab="embed">🖥 控制台</button>
-      <button id="tab-settings" class="tab" type="button" data-tab="settings">⚙️ 设置</button>
+      <button id="tab-settings" class="tab" type="button" data-tab="settings" title="设置与管理">
+        <span>⚙️ 设置</span>
+        <span id="tab-settings-dot" class="tab-update-dot" aria-hidden="true" hidden></span>
+      </button>
     </nav>
 
     <!-- Tab 1: Overview -->
@@ -275,6 +278,7 @@
         <button type="button" class="settings-head" aria-expanded="false">
           <span class="settings-head-title">agy-billion-panel 插件本体更新</span>
           <span class="settings-head-right">
+            <span id="dot-plugin-update" class="update-dot" aria-hidden="true" hidden></span>
             <span id="summary-plugin-update" class="badge">检测中</span>
             <span class="settings-chevron" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
@@ -315,6 +319,19 @@
             <button id="btn-plugin-changelog" type="button">📋 更新日志</button>
           </div>
 
+          <div class="toggle-row update-pref-row">
+            <div class="toggle-meta">
+              <div class="toggle-title-line">
+                <span class="toggle-name">每日静默检查更新</span>
+              </div>
+              <div class="muted-text">启动及每 24 小时后台静默检查插件与 billion-context 新版本，有更新时在「⚙️ 设置」旁亮起橙点</div>
+            </div>
+            <label class="switch" title="开启或关闭每日静默检查更新">
+              <input id="toggle-auto-update" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
           <div id="plugin-job-box" class="job-box" hidden>
             <div class="job-head">
               <span id="plugin-job-status" class="card-title">更新日志</span>
@@ -330,6 +347,7 @@
         <button type="button" class="settings-head" aria-expanded="false">
           <span class="settings-head-title">Billion Context 本体安装与更新</span>
           <span class="settings-head-right">
+            <span id="dot-bili-core" class="update-dot" aria-hidden="true" hidden></span>
             <span id="summary-bili-core" class="badge">检测中</span>
             <span class="settings-chevron" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>

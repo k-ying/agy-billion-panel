@@ -66,6 +66,36 @@ function setSummaryBadge(id, text, tone = '') {
   el.className = tone ? `badge ${tone}` : 'badge';
 }
 
+function renderUpdateIndicators(pluginUpdate, biliInfo) {
+  const tabSettings = document.getElementById('tab-settings');
+  const tabDot = document.getElementById('tab-settings-dot');
+  const pluginDot = document.getElementById('dot-plugin-update');
+  const biliDot = document.getElementById('dot-bili-core');
+
+  const pluginHasNotice = Boolean(pluginUpdate?.updateAvailable || pluginUpdate?.reloadRequired);
+  const biliHasNotice = Boolean(biliInfo?.updateAvailable || biliInfo?.restartRequired);
+
+  if (pluginDot) pluginDot.hidden = !pluginHasNotice;
+  if (biliDot) biliDot.hidden = !biliHasNotice;
+
+  const reasons = [];
+  if (pluginUpdate?.updateAvailable && pluginUpdate?.latestVersion) {
+    reasons.push(`插件可更新至 v${pluginUpdate.latestVersion}`);
+  } else if (pluginUpdate?.reloadRequired) {
+    reasons.push('插件已更新，待重载生效');
+  }
+  if (biliInfo?.updateAvailable && biliInfo?.latestVersion) {
+    reasons.push(`billion-context 可更新至 v${biliInfo.latestVersion}`);
+  } else if (biliInfo?.restartRequired) {
+    reasons.push('billion-context 已更新，待重启代理生效');
+  }
+
+  if (tabDot) tabDot.hidden = reasons.length === 0;
+  if (tabSettings) {
+    tabSettings.title = reasons.length > 0 ? reasons.join(' · ') : '设置与管理';
+  }
+}
+
 async function apiPost(url, payload = {}) {
   if (typeof window.sidecar?.fetch !== 'function') {
     throw new Error('Antigravity sidecar bridge unavailable');
@@ -250,6 +280,7 @@ function renderBiliManager(info) {
   } else {
     latestEl.textContent = '未检查';
   }
+  latestEl.title = info.latestCheckedAt ? `上次检查：${new Date(info.latestCheckedAt).toLocaleString()}` : '';
 
   runningEl.textContent = info.running
     ? `在线 · v${info.runningVersion || '?'} (PID ${info.runningPid || '?'})`
@@ -381,6 +412,7 @@ function renderPluginUpdater(info) {
   } else {
     latestEl.textContent = '未检查';
   }
+  latestEl.title = info.latestCheckedAt ? `上次检查：${new Date(info.latestCheckedAt).toLocaleString()}` : '';
 
   const branchSuffix = info.git?.branch ? ` · ${info.git.branch}` : '';
   const dirtySuffix = info.git?.dirty ? ` · ${info.git.dirtyCount} 处未提交` : '';
@@ -566,10 +598,15 @@ function renderOverview(data) {
   // Render Settings companion toggles, bili manager, launcher & config editor regardless of proxy online state
   renderCompanionToggle('cs', plugins.claudeStudio, settings.injectClaudeStudio, '同步右下角圆环与顶栏上下文占用');
   renderCompanionToggle('um', plugins.usageMonitor, settings.injectUsageMonitor, '同步侧栏主代理上下文窗口与顶栏胶囊');
+  const autoUpdateToggle = document.getElementById('toggle-auto-update');
+  if (autoUpdateToggle) {
+    autoUpdateToggle.checked = settings.autoCheckUpdates !== false;
+  }
   renderBiliManager(biliInfo);
   renderLauncherCard(data.launcherInfo);
   renderPluginUpdater(data.pluginUpdate);
   renderBiliConfig(data.biliConfig);
+  renderUpdateIndicators(data.pluginUpdate, biliInfo);
 
   // Sync status summary
   const launcherHint = data.launcherHint || '请通过 Antigravity (CDP) 启动器启动，或前往「⚙️ 设置」一键生成';
@@ -837,6 +874,14 @@ function bindEvents() {
     );
   });
 
+  document.getElementById('toggle-auto-update').addEventListener('change', (ev) => {
+    const checked = Boolean(ev.target.checked);
+    void updateSetting(
+      { autoCheckUpdates: checked },
+      checked ? '已开启每日静默检查更新' : '已关闭自动检查更新（仍可随时手动检查）'
+    );
+  });
+
   document.getElementById('btn-bili-check').addEventListener('click', async () => {
     const btn = document.getElementById('btn-bili-check');
     btn.disabled = true;
@@ -846,6 +891,7 @@ function bindEvents() {
       if (res.ok && res.info) {
         if (state.lastData) state.lastData.biliInfo = res.info;
         renderBiliManager(res.info);
+        renderUpdateIndicators(state.lastData?.pluginUpdate, res.info);
         if (res.info.latestError) {
           showToast(`检查更新失败: ${res.info.latestError}`);
         } else if (res.info.updateAvailable) {
@@ -921,6 +967,7 @@ function bindEvents() {
       if (res.ok && res.info) {
         if (state.lastData) state.lastData.pluginUpdate = res.info;
         renderPluginUpdater(res.info);
+        renderUpdateIndicators(res.info, state.lastData?.biliInfo);
         if (res.info.latestError) {
           showToast(`检查插件更新失败: ${res.info.latestError}`);
         } else if (res.info.updateAvailable) {

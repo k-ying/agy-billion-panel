@@ -116,6 +116,8 @@ export function createBiliManager({
   platform = process.platform,
   env = process.env,
   execPath = process.execPath,
+  homeDir = undefined,
+  onCacheUpdated = null,
 } = {}) {
   let latestCache = { checkedAt: 0, latestVersion: '', publishedAt: '', error: '' };
   let activeChild = null;
@@ -145,7 +147,12 @@ export function createBiliManager({
 
   const getRuntimeContext = () => {
     const settings = sanitizeSettings(typeof getSettings === 'function' ? getSettings() : undefined);
-    const paths = resolvePaths({ settings, platform, env });
+    const paths = resolvePaths({
+      settings,
+      platform,
+      env,
+      ...(homeDir ? { homeDir } : {}),
+    });
     const binDirs = buildCandidateBinDirs({
       biliPrefixDir: paths.biliPrefixDir,
       env,
@@ -196,7 +203,31 @@ export function createBiliManager({
     }
   };
 
-  async function checkLatestVersion({ force = false } = {}) {
+  function hydrateLatestCache(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    const checkedAt = Number(entry.checkedAt);
+    const latestVersion = typeof entry.latestVersion === 'string' ? entry.latestVersion.trim() : '';
+    if (!Number.isFinite(checkedAt) || checkedAt <= 0 || !parseSemver(latestVersion)) return false;
+    if (latestCache.checkedAt && checkedAt <= latestCache.checkedAt) return false;
+    latestCache = {
+      checkedAt,
+      latestVersion,
+      publishedAt: typeof entry.publishedAt === 'string' ? entry.publishedAt.trim() : '',
+      error: '',
+    };
+    return true;
+  }
+
+  function notifyCacheUpdated(entry) {
+    if (typeof onCacheUpdated !== 'function') return;
+    try {
+      onCacheUpdated({ ...entry });
+    } catch {
+      // ignore persistence hook failures
+    }
+  }
+
+  async function checkLatestVersion({ force = false, silent = false, timeoutMs = 6000 } = {}) {
     const now = Date.now();
     if (!force && latestCache.latestVersion && now - latestCache.checkedAt < UPDATE_CHECK_TTL_MS) {
       return { ...latestCache, cached: true };
@@ -204,7 +235,7 @@ export function createBiliManager({
     try {
       const res = await fetchImpl(NPM_REGISTRY_LATEST_URL, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`npm registry HTTP ${res.status}`);
       const data = await res.json();
@@ -216,13 +247,23 @@ export function createBiliManager({
         publishedAt: String(data?.time || ''),
         error: '',
       };
+      notifyCacheUpdated(latestCache);
       return { ...latestCache, cached: false };
     } catch (err) {
+      const errorMessage = err?.message || 'Update check failed';
+      if (silent) {
+        return {
+          ...latestCache,
+          error: errorMessage,
+          cached: false,
+          failed: true,
+        };
+      }
       latestCache = {
         checkedAt: Date.now(),
         latestVersion: latestCache.latestVersion || '',
         publishedAt: latestCache.publishedAt || '',
-        error: err?.message || 'Update check failed',
+        error: errorMessage,
       };
       return { ...latestCache, cached: false };
     }
@@ -552,6 +593,8 @@ export function createBiliManager({
     getInfo,
     getJob,
     checkLatestVersion,
+    hydrateLatestCache,
+    getLatestCache: () => ({ ...latestCache }),
     startInstallOrUpdate,
     initDefaultConfig,
     startProxy,

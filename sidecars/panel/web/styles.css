@@ -11,6 +11,7 @@
   --bp-ok-soft: rgba(22, 163, 74, 0.14);
   --bp-warn: #d97706;
   --bp-warn-soft: rgba(217, 119, 6, 0.14);
+  --bp-orange: #f97316;
   --bp-err: #dc2626;
   --bp-err-soft: rgba(220, 38, 38, 0.14);
 
@@ -27,6 +28,7 @@
   --ok-soft: var(--bp-ok-soft);
   --warn: var(--bp-warn);
   --warn-soft: var(--bp-warn-soft);
+  --update-dot: var(--bp-orange);
   --err: var(--error, var(--bp-err));
   --err-soft: color-mix(in srgb, var(--err) 16%, transparent);
 }
@@ -44,6 +46,7 @@
     --bp-ok-soft: rgba(74, 222, 128, 0.16);
     --bp-warn: #fbbf24;
     --bp-warn-soft: rgba(251, 191, 36, 0.16);
+    --bp-orange: #fb923c;
     --bp-err: #f87171;
     --bp-err-soft: rgba(248, 113, 113, 0.16);
   }
@@ -192,6 +195,7 @@ button.primary:hover:not(:disabled) {
 
 button.tab {
   flex: 1;
+  position: relative;
 }
 
 button.tab.active {
@@ -199,6 +203,39 @@ button.tab.active {
   border-color: var(--brand);
   color: var(--brand);
   font-weight: 600;
+}
+
+.tab-update-dot {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--update-dot);
+  box-shadow: 0 0 0 2px var(--surface);
+  pointer-events: none;
+}
+
+button.tab.active .tab-update-dot {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 16%, var(--surface));
+}
+
+.update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--update-dot);
+  flex-shrink: 0;
+}
+
+.tab-update-dot[hidden],
+.update-dot[hidden] {
+  display: none;
+}
+
+.update-pref-row {
+  margin-top: 10px;
 }
 
 button.mini-toggle {

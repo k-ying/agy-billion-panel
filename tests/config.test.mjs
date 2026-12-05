@@ -21,6 +21,7 @@ test('sanitizeSettings enforces loopback host and valid port bounds', () => {
     injectClaudeStudio: false,
     injectUsageMonitor: true,
     showInternalSessions: true,
+    autoCheckUpdates: false,
   });
 
   assert.equal(s.biliHost, '127.0.0.1');
@@ -28,10 +29,12 @@ test('sanitizeSettings enforces loopback host and valid port bounds', () => {
   assert.equal(s.injectClaudeStudio, false);
   assert.equal(s.injectUsageMonitor, true);
   assert.equal(s.showInternalSessions, true);
+  assert.equal(s.autoCheckUpdates, false);
 
   const valid = sanitizeSettings({ biliHost: 'localhost', biliPort: 19999 });
   assert.equal(valid.biliHost, 'localhost');
   assert.equal(valid.biliPort, 19999);
+  assert.equal(valid.autoCheckUpdates, true);
 });
 
 test('loadSettings and saveSettings round-trip atomically', () => {
@@ -77,6 +80,7 @@ test('resolvePaths formats platform DevToolsActivePort, XDG overrides, and biliB
   assert.equal(linux.biliSessionsDir, join(resolve('/home/alice/.data'), 'billion-context-antigravity'));
   assert.equal(linux.biliStateDir, join(resolve('/home/alice/.state'), 'billion-context-antigravity'));
   assert.equal(linux.geminiPluginsDir, join(resolve('/home/alice/.custom-gemini'), 'config', 'plugins'));
+  assert.equal(linux.updateCachePath, join(linux.pluginDataDir, 'update-cache.json'));
   assert.equal(linux.biliBase, 'http://[::1]:18888');
   assert.equal(expandHome('~/.local', '/home/alice'), join('/home/alice', '.local'));
 

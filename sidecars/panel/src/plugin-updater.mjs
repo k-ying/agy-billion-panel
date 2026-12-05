@@ -340,6 +340,7 @@ export function createPluginUpdater({
   fetchImpl = fetch,
   execFileImpl = execFile,
   spawnImpl = spawn,
+  onCacheUpdated = null,
 } = {}) {
   let latestCache = {
     checkedAt: 0,
@@ -390,7 +391,31 @@ export function createPluginUpdater({
     return null;
   }
 
-  async function fetchRemoteLatest(force = false) {
+  function hydrateLatestCache(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    const checkedAt = Number(entry.checkedAt);
+    const version = typeof entry.version === 'string' ? entry.version.trim() : '';
+    if (!Number.isFinite(checkedAt) || checkedAt <= 0 || !parseSemver(version)) return false;
+    if (latestCache.checkedAt && checkedAt <= latestCache.checkedAt) return false;
+    latestCache = {
+      checkedAt,
+      version,
+      source: typeof entry.source === 'string' ? entry.source.trim() : 'cache',
+      error: '',
+    };
+    return true;
+  }
+
+  function notifyCacheUpdated(entry) {
+    if (typeof onCacheUpdated !== 'function') return;
+    try {
+      onCacheUpdated({ ...entry });
+    } catch {
+      // ignore persistence hook failures
+    }
+  }
+
+  async function fetchRemoteLatest(force = false, { silent = false, timeoutMs = 6000 } = {}) {
     const now = Date.now();
     if (!force && latestCache.checkedAt && now - latestCache.checkedAt < UPDATE_CHECK_TTL_MS) {
       return latestCache;
@@ -400,33 +425,43 @@ export function createPluginUpdater({
     try {
       const res = await fetchImpl(rawUrl, {
         headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const manifest = await res.json();
       const ver = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
       if (!parseSemver(ver)) throw new Error('invalid remote plugin.json version');
       latestCache = { checkedAt: now, version: ver, source: 'raw', error: '' };
+      notifyCacheUpdated(latestCache);
       return latestCache;
     } catch (rawErr) {
       const apiUrl = `https://api.github.com/repos/${repoSlug}/releases/latest`;
       try {
         const res = await fetchImpl(apiUrl, {
           headers: { Accept: 'application/vnd.github+json', 'User-Agent': `${PLUGIN_ID}/${runningVersion}` },
-          signal: AbortSignal.timeout(6000),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const payload = await res.json();
         const ver = String(payload?.tag_name || '').trim().replace(/^v/i, '');
         if (!parseSemver(ver)) throw new Error('invalid release tag');
         latestCache = { checkedAt: now, version: ver, source: 'releases', error: '' };
+        notifyCacheUpdated(latestCache);
         return latestCache;
       } catch (apiErr) {
+        const errorMessage = rawErr?.message || apiErr?.message || 'fetch failed';
+        if (silent) {
+          return {
+            ...latestCache,
+            error: errorMessage,
+            failed: true,
+          };
+        }
         latestCache = {
           checkedAt: now,
           version: latestCache.version || '',
           source: latestCache.source || '',
-          error: rawErr?.message || apiErr?.message || 'fetch failed',
+          error: errorMessage,
         };
         return latestCache;
       }
@@ -842,6 +877,10 @@ export function createPluginUpdater({
   return {
     getInfo,
     getJob: () => ({ ...job, logs: [...job.logs] }),
+    checkLatest: ({ force = false, silent = false, timeoutMs } = {}) =>
+      fetchRemoteLatest(force, { silent, timeoutMs }),
+    hydrateLatestCache,
+    getLatestCache: () => ({ ...latestCache }),
     startUpdate,
     reloadPlugin,
   };
