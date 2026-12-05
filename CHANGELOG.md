@@ -4,6 +4,18 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.2] - 2026-12-06
+
+### Fixed
+- **Triggered `billion-context` In-Memory Hot-Reload After Settings Config Changes**:
+  - Previously, saving compression settings (including toggling **启用外部摘要服务**, editing thresholds/timeouts/output budgets, applying recommended defaults, or adding/removing 512K models) only wrote `antigravity.json` to disk without notifying the running `bili` proxy. Because `bili` caches `routes`, `namedProviders`, and `compress` in memory and does not `fs.watch` the config file, changes did not take effect until `bili` was restarted or reloaded manually.
+  - Added `reloadBiliConfig()` (`POST /__bili/config/reload`) in [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) and wired it into `/api/bili/config/update` and `/api/bili/init-config` in [`sidecars/panel/main.mjs`](sidecars/panel/main.mjs).
+  - Added a dedicated `/api/bili/config/reload` endpoint and **🔄 热重载配置** button in **⚙️ Settings** for reloading after manual edits to `antigravity.json`, along with accurate reload status toasts (`reloaded` vs proxy offline vs reload error).
+- **Empty External-Summary Targets Guardrail**:
+  - `patchBiliConfig()` now blocks enabling `externalSummary.enabled = true` when `externalSummary.targets` is empty (which otherwise causes `bili` to reject and ignore the entire `compress` block), and `readBiliConfigSummary()` surfaces an explicit `empty_external_targets` warning if encountered on disk.
+- **Documentation & Tests**:
+  - Updated [`AInstall.md`](AInstall.md), [`README.md`](README.md), and [`README.zh-CN.md`](README.zh-CN.md) to document `POST /__bili/config/reload` hot-reload behavior accurately, and added regression tests in [`tests/bili-config-service.test.mjs`](tests/bili-config-service.test.mjs) and [`tests/web-assets.test.mjs`](tests/web-assets.test.mjs).
+
 ## [1.5.1] - 2026-12-04
 
 ### Changed

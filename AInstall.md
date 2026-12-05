@@ -100,6 +100,9 @@ Never share port `8787` or the default `index.db` with `dsh` or another `bili` i
 - Under `providers["https://daily-cloudcode-pa.googleapis.com"].models`, declare **every selected model and variant** with `{"context": 512000}`.
   - **CRITICAL:** The field name inside route-scoped `models` MUST be **`context`** (NOT `contextWindow`). Any undeclared Antigravity model silently falls back to `bili`'s `200000` anonymous default and causes false compression pressure and output clamping.
 - Set `compress.maxContextLimit`, `compress.emergencyThresholdPercent`, `compress.nudgeGrowthTokens`, and `compress.minPressureBenefitTokens` (`30000` for balanced/conservative, `20000` for aggressive) per **Q3**.
+- **Hot-reload whenever `bili` is already running:** `bili` caches `routes`, `namedProviders`, and `compress` in memory at startup and does **not** watch `antigravity.json` on disk (`GET /__bili/config` reads disk directly and does not prove in-memory reload). After editing `antigravity.json` while `127.0.0.1:18789` is running (e.g., enabling/disabling `externalSummary` or adding models), explicitly call `POST /__bili/config/reload` (no Antigravity restart required):
+  - **macOS / Linux:** `curl -sf -X POST http://127.0.0.1:18789/__bili/config/reload`
+  - **Windows (PowerShell):** `Invoke-RestMethod -Method Post http://127.0.0.1:18789/__bili/config/reload`
 
 ### 5. External Summary Guardrails (Only If Option B or C Was Selected)
 - **Matching credential file path:** `bili` resolves `credentialRef` from `${configFile}.summary-credentials.json`. When using `credentialRef` in `antigravity.json`, copy/write credentials to `antigravity.json.summary-credentials.json` alongside `antigravity.json`:
@@ -161,4 +164,4 @@ Before finishing, verify and report all items concisely to the user:
      - Windows: Desktop / Start Menu **`Antigravity (CDP).lnk`**
      - Linux: Application menu **`Antigravity (CDP)`** (or `~/.local/bin/antigravity-cdp`)
    - Open **`agy-billion-panel`** in the auxiliary sidebar (Overview / Embedded Console / Settings).
-   - Remind them they can hot-edit thresholds, add future 512K models in 1 click, regenerate the platform launcher, update `billion-context` or `agy-billion-panel`, and toggle Claude Studio / Usage Monitor sync anytime under **⚙️ Settings**.
+   - Remind them they can hot-edit thresholds, toggle external summary, add future 512K models in 1 click (saving automatically calls `POST /__bili/config/reload` on the running proxy, and manual file edits can use **🔄 热重载配置**), regenerate the platform launcher, update `billion-context` or `agy-billion-panel`, and toggle Claude Studio / Usage Monitor sync anytime under **⚙️ Settings**.

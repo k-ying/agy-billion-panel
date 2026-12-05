@@ -517,6 +517,14 @@ function renderBiliConfig(cfg, { forceSync = false } = {}) {
   }
 }
 
+function formatReloadToast(baseToast, reload) {
+  if (!baseToast) return '';
+  if (!reload || typeof reload !== 'object') return baseToast;
+  if (reload.reloaded) return `${baseToast}，已通知 billion-context 热重载`;
+  if (reload.online === false) return `${baseToast}（代理未运行，启动后自动生效）`;
+  return `${baseToast}（热重载未成功：${reload.error || '未知错误'}，请重启代理生效）`;
+}
+
 async function saveBiliConfigPatch(patch, okToast) {
   try {
     const res = await apiPost('/api/bili/config/update', patch);
@@ -526,7 +534,8 @@ async function saveBiliConfigPatch(patch, okToast) {
     }
     state.cfgDirty = false;
     if (res.biliConfig) renderBiliConfig(res.biliConfig, { forceSync: true });
-    if (okToast) showToast(okToast);
+    const toast = formatReloadToast(okToast, res.reload);
+    if (toast) showToast(toast);
     await refresh();
   } catch (err) {
     showToast(`保存失败: ${err?.message || 'unknown'}`);
@@ -1009,7 +1018,7 @@ function bindEvents() {
         externalOutputTokens: Number(document.getElementById('cfg-ext-output').value),
         maxSummaryBytes: Number(document.getElementById('cfg-max-bytes').value),
       },
-      '配置已保存，billion-context 将自动热重载'
+      '配置已保存'
     );
   });
 
@@ -1031,9 +1040,28 @@ function bindEvents() {
     void saveBiliConfigPatch({ addModel: { model, context: 512000 } }, `已添加 ${model} (512K)`);
   });
 
+  document.getElementById('btn-reload-config').addEventListener('click', async () => {
+    try {
+      const res = await apiPost('/api/bili/config/reload', {});
+      if (res.biliConfig) renderBiliConfig(res.biliConfig, { forceSync: true });
+      if (res.ok) {
+        showToast('已通知 billion-context 热重载配置，下一轮请求立即生效');
+      } else if (res.reload?.online === false) {
+        showToast('代理未运行，启动后将自动读取最新配置');
+      } else {
+        showToast(`热重载失败: ${res.error || 'unknown'}`);
+      }
+      await refresh();
+    } catch (err) {
+      showToast(`热重载失败: ${err?.message || 'unknown'}`);
+    }
+  });
+
   document.getElementById('btn-init-config').addEventListener('click', async () => {
     const res = await apiPost('/api/bili/init-config', {});
-    showToast(res.message || (res.ok ? '配置已就绪' : '初始化失败'));
+    const baseMsg = res.message || (res.ok ? '配置已就绪' : '初始化失败');
+    const toast = res.created ? formatReloadToast(baseMsg, res.reload) : baseMsg;
+    showToast(toast);
     await refresh();
   });
 

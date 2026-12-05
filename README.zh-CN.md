@@ -139,7 +139,7 @@ agy plugin enable agy-billion-panel
 | **零工具 MCP 守护** | [`mcp_config.json`](mcp_config.json) → [`sidecars/panel/mcp-keeper.mjs`](sidecars/panel/mcp-keeper.mjs) | 轻量 stdio MCP 进程，即使未打开侧栏也能在后台持续保持 CDP 同步 |
 | **跨平台运行时工具** | [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) | Windows `.cmd` 安全调用（`ComSpec` / `npm-cli.js`）、Windows 平铺 npm 布局解析、大小写无关 `PATH` 与三平台文件/链接打开器 |
 | **CDP 真实上下文桥接** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | 单主锁协调，多路径端口探测 + `/json/version` 验活与负缓存，读取 `contextBest` 实现防闪跳、可逆还原（`__biliOrig`）同步 |
-| **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`（含 Windows 锁冲突回退）、检测漏配模型与外部思考模型输出预算 |
+| **热配置与防踩坑自检** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | 原子读写 `antigravity.json`（含 Windows 锁冲突回退）、保存后自动调用 `POST /__bili/config/reload` 热重载、检测漏配模型与外部思考模型配置 |
 | **内置 `bili` 管理器** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | 跨平台检查 npm 最新版、非阻塞安装更新（`~/.local`）、统一 `node <入口>` 启停与 `inFlight` 安全重启 |
 | **插件本体自更新器** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | 按安装模式分流更新（Git 快进保护 / POSIX `.tar.gz` 或 Windows PowerShell `.zip` 原地安全合并替换）+ 一键 CLI 重载 |
 | **伴生插件检测器** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | 实时检测 `agy-claude-studio` 与 `usage-monitor` 的安装及启用状态 |
@@ -176,7 +176,7 @@ agy plugin enable agy-billion-panel
 
 ## 推荐配置参数速查
 
-以下参数均可在侧栏 **⚙️ 设置** 中直接可视化修改，保存即原子写入 `antigravity.json` 并由 `bili` 自动热重载（无需重启代理）：
+以下参数均可在侧栏 **⚙️ 设置** 中直接可视化修改，保存即原子写入 `antigravity.json` 并自动调用运行中 `bili` 的 `POST /__bili/config/reload` 立即热生效（无需重启代理或 Antigravity；手动编辑文件后也可点击「🔄 热重载配置」立即刷新）：
 
 | 配置项 | 推荐值 | 说明 |
 | :--- | :--- | :--- |
@@ -239,7 +239,7 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（42 项）
+npm test           # 运行 Node 原生单元测试（45 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 

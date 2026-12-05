@@ -139,7 +139,7 @@ Running `billion-context` behind Antigravity unlocks dramatic token savings, but
 | **Zero-Tool MCP Keeper** | [`mcp_config.json`](mcp_config.json) → [`sidecars/panel/mcp-keeper.mjs`](sidecars/panel/mcp-keeper.mjs) | Lightweight stdio MCP process that keeps CDP sync active even when the sidebar panel is closed |
 | **Cross-Platform Runtime Helpers** | [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) | Windows `.cmd` safe invocation (`ComSpec` / `npm-cli.js`), flat npm prefix resolution, case-insensitive `PATH`, and cross-OS opener |
 | **CDP Context Bridge** | [`sidecars/panel/src/cdp-sync.mjs`](sidecars/panel/src/cdp-sync.mjs) | Single-owner lock-coordinated CDP injector using `contextBest`, multi-path port probe + `/json/version` verification & negative cache, and reversible `__biliOrig` hooks |
-| **Hot Config & Diagnostics** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | Atomic `antigravity.json` editor, missing-model detector, and external summary budget guardrails |
+| **Hot Config & Diagnostics** | [`sidecars/panel/src/bili-config-service.mjs`](sidecars/panel/src/bili-config-service.mjs) | Atomic `antigravity.json` editor, automatic `POST /__bili/config/reload` hot-reload, missing-model detector, and external summary guardrails |
 | **Built-in `bili` Manager** | [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) | Cross-platform npm update checker, non-blocking installer/updater (`~/.local`), direct `node <entry>` proxy launcher, and `inFlight`-safe controls |
 | **Plugin Self-Updater** | [`sidecars/panel/src/plugin-updater.mjs`](sidecars/panel/src/plugin-updater.mjs) | Mode-aware one-click plugin updater (`git pull --ff-only` with dirty/diverge guards, or pre-flight-checked `.tar.gz`/`.zip` in-place merge swap) + CLI reload |
 | **Companion Detector** | [`sidecars/panel/src/plugin-detector.mjs`](sidecars/panel/src/plugin-detector.mjs) | Detects install & enabled state for `agy-claude-studio` and `usage-monitor` |
@@ -176,7 +176,7 @@ After an update completes, click **🔄 Reload Plugin** (uses `agy plugin disabl
 
 ## Recommended Configuration
 
-All parameters below can be inspected and hot-edited directly in **⚙️ Settings** (`bili` automatically reloads `antigravity.json` without a proxy restart):
+All parameters below can be inspected and hot-edited directly in **⚙️ Settings** (saving atomically writes `antigravity.json` and calls `POST /__bili/config/reload` on the running `bili` proxy so changes take effect immediately without restarting `bili` or Antigravity; after manual file edits, click **🔄 Hot-Reload Config**):
 
 | Parameter | Recommended Value | Purpose |
 | :--- | :--- | :--- |
@@ -239,7 +239,7 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (42 tests)
+npm test           # Run built-in node:test unit suite (45 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 

@@ -139,6 +139,13 @@ export function readBiliConfigSummary({ configPath, liveSessions = [] } = {}) {
       message: `检测到未声明 512K 窗口的活跃模型：${unconfiguredModels.join(', ')}（未声明可能跌回默认 200K 并触发误压缩）。`,
     });
   }
+  if (ext.enabled === true && targetModelBudgets.length === 0) {
+    warnings.push({
+      code: 'empty_external_targets',
+      message:
+        '已开启外部摘要但未配置 targets（至少需要 1 个 provider/model），bili 会因此忽略整段 compress 配置；请先配置外部服务商或关闭该开关。',
+    });
+  }
   if (ext.enabled === true && targetModelBudgets.length > 0) {
     const lowOutput = targetModelBudgets.filter((t) => t.effectiveOutputTokens < 16384);
     if (lowOutput.length > 0) {
@@ -302,6 +309,14 @@ export function patchBiliConfig(patch = {}, { configPath, liveSessions = [] } = 
     }
     const ext = cfg.compress.externalSummary;
     if (typeof input.externalSummaryEnabled === 'boolean') {
+      if (
+        input.externalSummaryEnabled === true &&
+        (!Array.isArray(ext.targets) || ext.targets.length === 0)
+      ) {
+        throw new Error(
+          '尚未配置外部摘要目标模型（externalSummary.targets 为空），请先在 antigravity.json 或内置控制台中配置服务商与 targets 后再开启。'
+        );
+      }
       ext.enabled = input.externalSummaryEnabled;
     }
     if (
@@ -374,4 +389,52 @@ export function patchBiliConfig(patch = {}, { configPath, liveSessions = [] } = 
 
   writeJsonAtomic(targetPath, cfg);
   return readBiliConfigSummary({ configPath: targetPath, liveSessions });
+}
+
+export async function reloadBiliConfig(
+  biliBase,
+  { fetchImpl = globalThis.fetch, timeoutMs = 2500 } = {}
+) {
+  const base = String(biliBase || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!base) {
+    return { attempted: false, reloaded: false, online: false, reason: 'missing_base' };
+  }
+  try {
+    const res = await fetchImpl(`${base}/__bili/config/reload`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    let body = null;
+    try {
+      body = await res.json();
+    } catch {
+      body = null;
+    }
+    if (!res.ok || body?.ok === false) {
+      return {
+        attempted: true,
+        reloaded: false,
+        online: true,
+        status: res.status,
+        error: String(body?.error || `HTTP ${res.status}`),
+      };
+    }
+    return {
+      attempted: true,
+      reloaded: true,
+      online: true,
+      status: res.status,
+      count: Number(body?.count || 0),
+      routes: Array.isArray(body?.routes) ? body.routes.map((r) => String(r)) : [],
+    };
+  } catch (err) {
+    return {
+      attempted: true,
+      reloaded: false,
+      online: false,
+      error: err?.message || 'Proxy unreachable',
+    };
+  }
 }

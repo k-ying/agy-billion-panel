@@ -2,7 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Response, SidecarApp } from 'sidecar_sdk';
-import { patchBiliConfig, readBiliConfigSummary } from './src/bili-config-service.mjs';
+import {
+  patchBiliConfig,
+  readBiliConfigSummary,
+  reloadBiliConfig,
+} from './src/bili-config-service.mjs';
 import { createBiliManager } from './src/bili-manager.mjs';
 import { startCdpSync } from './src/cdp-sync.mjs';
 import { loadSettings, PLUGIN_ID, PLUGIN_VERSION, resolvePaths, saveSettings } from './src/config.mjs';
@@ -149,11 +153,15 @@ app.api('/api/bili/init-config', async () => {
     fetchBiliOverview(paths.biliBase),
     biliManager.getInfo({ checkUpdates: false }),
   ]);
+  const reload =
+    result.created && overview.online
+      ? await reloadBiliConfig(paths.biliBase)
+      : { attempted: false, reloaded: false, online: Boolean(overview.online) };
   const biliConfig = readBiliConfigSummary({
     configPath: paths.biliConfigPath,
     liveSessions: overview.sessions,
   });
-  return { ...result, info, biliConfig };
+  return { ...result, reload, info, biliConfig };
 }, 'POST');
 
 app.api('/api/bili/config/get', async () => {
@@ -176,9 +184,28 @@ app.api('/api/bili/config/update', async (data) => {
       configPath: paths.biliConfigPath,
       liveSessions: overview.sessions,
     });
-    return { ok: true, biliConfig };
+    const reload = overview.online
+      ? await reloadBiliConfig(paths.biliBase)
+      : { attempted: false, reloaded: false, online: false, reason: 'proxy_offline' };
+    return { ok: true, biliConfig, reload };
   } catch (err) {
     return { ok: false, error: err?.message || '更新配置失败' };
+  }
+}, 'POST');
+
+app.api('/api/bili/config/reload', async () => {
+  try {
+    const settings = loadSettings();
+    const paths = resolvePaths({ settings });
+    const reload = await reloadBiliConfig(paths.biliBase);
+    const overview = await fetchBiliOverview(paths.biliBase);
+    const biliConfig = readBiliConfigSummary({
+      configPath: paths.biliConfigPath,
+      liveSessions: overview.sessions,
+    });
+    return { ok: reload.reloaded, reload, biliConfig, error: reload.reloaded ? '' : reload.error || '热重载失败' };
+  } catch (err) {
+    return { ok: false, error: err?.message || '热重载配置失败' };
   }
 }, 'POST');
 

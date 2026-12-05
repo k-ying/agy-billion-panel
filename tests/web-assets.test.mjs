@@ -109,3 +109,17 @@ test('Settings view orders the 5 cards as requested and renders them as collapsi
   assert.match(js, /function setSectionExpanded\(/);
   assert.match(js, /SETTINGS_EXPANDED_KEY/);
 });
+
+test('Settings config save & reload trigger bili POST /__bili/config/reload and AInstall documents it', () => {
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+  const ainstall = readFileSync(join(REPO_ROOT, 'AInstall.md'), 'utf8');
+
+  assert.match(html, /id="btn-reload-config"/);
+  assert.match(js, /function formatReloadToast\(/);
+  assert.match(js, /\/api\/bili\/config\/reload/);
+  assert.match(mainJs, /reloadBiliConfig\(paths\.biliBase\)/);
+  assert.match(mainJs, /app\.api\('\/api\/bili\/config\/reload'/);
+  assert.match(ainstall, /\/__bili\/config\/reload/);
+});
