@@ -19,6 +19,7 @@ import { createUpdateScheduler } from './src/update-scheduler.mjs';
 
 const PANEL_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_DIR = join(PANEL_DIR, 'web');
+const UPSTREAM_THOUGHT_SIG_ISSUE_URL = 'https://github.com/ranxianglei/billion-context/issues/7977';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate',
@@ -268,6 +269,8 @@ app.api('/api/plugin/changelog', async () => {
   const info = await pluginUpdater.getInfo({ checkUpdates: false });
   return openExternalTarget(info.changelogUrl);
 }, 'POST');
+
+app.api('/api/open-upstream-issue', async () => openExternalTarget(UPSTREAM_THOUGHT_SIG_ISSUE_URL), 'POST');
 
 app.api('/api/launcher/info', async () => ({
   ok: true,

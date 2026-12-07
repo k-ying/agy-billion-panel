@@ -26,11 +26,19 @@ English · [简体中文](README.zh-CN.md) · [AI Install](#ai-assisted-one-clic
 | :---: | :---: | :---: | :---: |
 | **Reversible CDP**<br><sub>Survives Claude Studio &amp; Usage Monitor updates</sub> | **0 External Deps**<br><sub>Pure Node.js ≥20 ESM · Sidecar + MCP Keeper</sub> | **Port `18789`**<br><sub>Isolated config &amp; DB · Safe alongside `dsh`</sub> | **Live Hot-Config**<br><sub>Auto 512K model check · Anti-truncation guard</sub> |
 
+> [!WARNING]
+> **Known Upstream `billion-context` (`≤ v0.1.219`) Bug — Gemini `thought_signature` HTTP 400**
+>
+> In upstream [`billion-context`](https://github.com/ranxianglei/billion-context) (still unfixed as of `v0.1.219`), when compressing a long Gemini thinking conversation, if a fold hits the recent-message protection zone and splits a parallel tool-call batch, the `thought_signature` attached to the first `functionCall` may be folded away while sibling tool calls stay visible. Google's API then rejects subsequent turns with `400 INVALID_ARGUMENT: Function call is missing a thought_signature`, leaving that session unable to continue while routed through the proxy.
+>
+> - **Your conversation is NOT corrupted:** Antigravity's native history remains completely intact. If you hit this error, simply **quit and relaunch the original (stock) Antigravity app** (without the `Antigravity (CDP)` proxy launcher) to resume the session seamlessly.
+> - **Upstream fix tracking:** Issues [#6887](https://github.com/ranxianglei/billion-context/issues/6887) · [#7913](https://github.com/ranxianglei/billion-context/issues/7913) · [#7977](https://github.com/ranxianglei/billion-context/issues/7977) · PRs [#7914](https://github.com/ranxianglei/billion-context/pull/7914) · [#7915](https://github.com/ranxianglei/billion-context/pull/7915) · [#6888](https://github.com/ranxianglei/billion-context/pull/6888) · [#7965](https://github.com/ranxianglei/billion-context/pull/7965)
+
 ---
 
 ## AI-Assisted One-Click Setup
 
-Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will first pop up an interactive dialog to confirm your preferences (install mode, summary model, thresholds, 512K models, on-demand CDP launcher for macOS / Windows / Linux), then install and configure everything automatically with all anti-pitfall guardrails applied:
+Paste this single sentence into **Google Antigravity** (or Claude Code / Codex). Following [`AInstall.md`](AInstall.md), the agent will **first pop up a confirmation dialog disclosing the upstream `billion-context` bug above (and the stock-Antigravity fallback recovery method)**—aborting immediately if you decline—then ask for your preferences (install mode, summary model, thresholds, 512K models, on-demand CDP launcher for macOS / Windows / Linux) and complete the setup automatically:
 
 ```text
 Please install and configure the agy-billion-panel plugin (https://github.com/k-ying/agy-billion-panel.git) and its billion-context proxy dependency for Google Antigravity on this machine. Follow AInstall.md in the repository: first ask me to choose the installation options interactively, then complete the setup automatically.
@@ -240,7 +248,7 @@ Run `agy plugin uninstall agy-billion-panel` (or remove `~/.gemini/config/plugin
 
 ```bash
 npm run check      # Syntax check all backend ESM & frontend scripts
-npm test           # Run built-in node:test unit suite (51 tests)
+npm test           # Run built-in node:test unit suite (52 tests)
 npm run validate   # Run `agy plugin validate --strict .`
 ```
 

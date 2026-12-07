@@ -697,6 +697,78 @@ button.settings-head:hover .settings-chevron {
   color: var(--warn);
 }
 
+/* Upstream Known-Bug Alert Banner */
+.upstream-alert {
+  margin-bottom: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--warn) 42%, var(--line));
+  border-left: 3px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+
+.upstream-alert-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.upstream-alert-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn);
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.upstream-alert-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.upstream-alert-body {
+  margin-top: 6px;
+  font-size: 11.5px;
+  line-height: 1.48;
+  color: var(--ink);
+}
+
+.upstream-alert-body p {
+  margin: 0 0 4px;
+}
+
+.upstream-alert-recovery {
+  color: var(--ink);
+}
+
+.upstream-alert-meta {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.upstream-alert-collapsed-tip {
+  display: none;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink);
+  line-height: 1.4;
+}
+
+.upstream-alert.is-collapsed .upstream-alert-body {
+  display: none;
+}
+
+.upstream-alert.is-collapsed .upstream-alert-collapsed-tip {
+  display: block;
+}
+
 .warn-stack {
   display: flex;
   flex-direction: column;

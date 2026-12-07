@@ -141,3 +141,44 @@ test('Settings tab renders subtle orange update indicator dots and daily auto-ch
   assert.match(mainJs, /createUpdateScheduler/);
   assert.match(mainJs, /autoCheckUpdates/);
 });
+
+test('READMEs, AInstall.md consent gate, and plugin UI prominently disclose upstream thought_signature bug', () => {
+  const readmeEn = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8');
+  const readmeZh = readFileSync(join(REPO_ROOT, 'README.zh-CN.md'), 'utf8');
+  const ainstall = readFileSync(join(REPO_ROOT, 'AInstall.md'), 'utf8');
+  const html = readFileSync(join(WEB_DIR, 'index.html'), 'utf8');
+  const css = readFileSync(join(WEB_DIR, 'styles.css'), 'utf8');
+  const js = readFileSync(join(WEB_DIR, 'app.js'), 'utf8');
+  const mainJs = readFileSync(join(REPO_ROOT, 'sidecars', 'panel', 'main.mjs'), 'utf8');
+
+  // Bilingual README warnings
+  assert.match(readmeEn, /\[!WARNING\]/);
+  assert.match(readmeEn, /thought_signature/);
+  assert.match(readmeEn, /original \(stock\) Antigravity/);
+  assert.match(readmeEn, /issues\/7977/);
+  assert.match(readmeZh, /\[!WARNING\]/);
+  assert.match(readmeZh, /thought_signature/);
+  assert.match(readmeZh, /原版 Antigravity/);
+  assert.match(readmeZh, /issues\/7977/);
+
+  // AInstall.md Phase 0 mandatory blocking consent dialog precedes Phase 1
+  const phase0Idx = ainstall.indexOf('## Phase 0 — Mandatory Upstream Bug Consent Dialog');
+  const phase1Idx = ainstall.indexOf('## Phase 1 — Silent Pre-Flight Probe');
+  assert.ok(phase0Idx > 0 && phase1Idx > phase0Idx, 'Phase 0 consent gate must precede Phase 1');
+  assert.match(ainstall, /thought_signature/);
+  assert.match(ainstall, /原版 Antigravity/);
+  assert.match(ainstall, /不同意 \/ 暂不安装/);
+  assert.match(ainstall, /IMMEDIATELY STOP/);
+
+  // Plugin UI prominent banner & Settings warning + backend issue opener
+  assert.match(html, /id="upstream-bug-notice"/);
+  assert.match(html, /id="bili-upstream-bug-notice"/);
+  assert.match(html, /id="btn-upstream-issue"/);
+  assert.match(html, /id="btn-toggle-upstream-notice"/);
+  assert.match(html, /thought_signature/);
+  assert.match(html, /原版 Antigravity/);
+  assert.match(css, /\.upstream-alert\s*\{/);
+  assert.match(js, /UPSTREAM_NOTICE_COLLAPSED_KEY/);
+  assert.match(js, /\/api\/open-upstream-issue/);
+  assert.match(mainJs, /app\.api\('\/api\/open-upstream-issue'/);
+});

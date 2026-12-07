@@ -1,5 +1,31 @@
 (() => {
 const SETTINGS_EXPANDED_KEY = 'agy-bp-settings-expanded-v1';
+const UPSTREAM_NOTICE_COLLAPSED_KEY = 'agy-bp-upstream-notice-collapsed-v1';
+
+function loadUpstreamNoticeCollapsed() {
+  try {
+    return window.localStorage?.getItem(UPSTREAM_NOTICE_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function applyUpstreamNoticeCollapsed(collapsed, { persist = true } = {}) {
+  const box = document.getElementById('upstream-bug-notice');
+  const btn = document.getElementById('btn-toggle-upstream-notice');
+  if (!box || !btn) return;
+  const isCollapsed = Boolean(collapsed);
+  box.classList.toggle('is-collapsed', isCollapsed);
+  btn.textContent = isCollapsed ? '展开' : '收起';
+  btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+  if (persist) {
+    try {
+      window.localStorage?.setItem(UPSTREAM_NOTICE_COLLAPSED_KEY, isCollapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
 
 function loadExpandedSections() {
   try {
@@ -1121,8 +1147,20 @@ function bindEvents() {
     const res = await apiPost('/api/open-file', { kind: 'log' });
     if (!res.ok) showToast(res.error || '未找到日志文件');
   });
+
+  document.getElementById('btn-toggle-upstream-notice')?.addEventListener('click', () => {
+    const box = document.getElementById('upstream-bug-notice');
+    if (!box) return;
+    applyUpstreamNoticeCollapsed(!box.classList.contains('is-collapsed'));
+  });
+
+  document.getElementById('btn-upstream-issue')?.addEventListener('click', async () => {
+    const res = await apiPost('/api/open-upstream-issue', {});
+    if (!res.ok) showToast(`打开上游 Issue 失败: ${res.error || 'unknown'}`);
+  });
 }
 
+applyUpstreamNoticeCollapsed(loadUpstreamNoticeCollapsed(), { persist: false });
 applyExpandedSections();
 bindEvents();
 void refresh();

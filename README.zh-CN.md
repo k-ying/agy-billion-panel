@@ -26,11 +26,19 @@
 | :---: | :---: | :---: | :---: |
 | **可逆 CDP 注入**<br><sub>不改第三方源码 · 升级不丢失</sub> | **0 运行时依赖**<br><sub>纯 Node.js ≥20 ESM · Sidecar + MCP 守护</sub> | **独立端口 `18789`**<br><sub>独立配置与会话库 · 与 `dsh` 零冲突</sub> | **实时自检热改**<br><sub>自动发现 512K 漏配模型 · 防思考截断</sub> |
 
+> [!WARNING]
+> **上游 `billion-context`（`≤ v0.1.219`）已知 Bug 提示 — Gemini `thought_signature` 400 报错**
+>
+> 在上游 [`billion-context`](https://github.com/ranxianglei/billion-context)（截至 `v0.1.219` 尚未彻底修复）中，Gemini 思考模型长对话触发压缩时，如果折叠范围刚好撞上近期消息保护区并从中间切开一轮并行工具调用，首个 `functionCall` 上携带的 `thought_signature` 可能被一起折叠，导致留存兄弟调用缺少签名、上游返回 `400 INVALID_ARGUMENT: Function call is missing a thought_signature`，在该代理下当前会话会报错无法继续。
+>
+> - **原生会话没有损坏：** Antigravity 自身的对话记录完全完好。如遇到此报错，只需**退出并改用原版 Antigravity（不通过 `Antigravity (CDP)` 代理启动器）直接打开**，即可无损继续原会话。
+> - **上游修复追踪：** Issue [#6887](https://github.com/ranxianglei/billion-context/issues/6887) · [#7913](https://github.com/ranxianglei/billion-context/issues/7913) · [#7977](https://github.com/ranxianglei/billion-context/issues/7977) · PR [#7914](https://github.com/ranxianglei/billion-context/pull/7914) · [#7915](https://github.com/ranxianglei/billion-context/pull/7915) · [#6888](https://github.com/ranxianglei/billion-context/pull/6888) · [#7965](https://github.com/ranxianglei/billion-context/pull/7965)
+
 ---
 
 ## AI 一键安装
 
-直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**弹窗向你确认安装选项**（安装方式、摘要模型、压缩阈值、512K 模型列表、macOS / Windows / Linux 独立按需启动器），点选确认后自动按防踩坑规范完成全部安装与配置：
+直接把下面这一句话复制发给 **Google Antigravity**（或 Claude Code / Codex）。AI 会先读取仓库里的 [`AInstall.md`](AInstall.md)，**先弹窗向你告知上述上游 `billion-context` 已知 Bug 及回退原版 Antigravity 的恢复方式，确认你同意后才会继续**（不同意则直接取消、不改动任何文件），随后弹窗让你点选安装选项并按防踩坑规范自动完成全部安装与配置：
 
 ```text
 请帮我为当前电脑的 Google Antigravity 安装并配置 agy-billion-panel 插件（https://github.com/k-ying/agy-billion-panel.git）和依赖的 billion-context 代理，具体参照 agy-billion-panel 仓库下的 AInstall.md 文档。
@@ -240,7 +248,7 @@ Antigravity 每次执行终端命令前，语言服务器都会发出后台命�
 
 ```bash
 npm run check      # 语法检查全部后端 ESM 与前端脚本
-npm test           # 运行 Node 原生单元测试（51 项）
+npm test           # 运行 Node 原生单元测试（52 项）
 npm run validate   # 使用 agy plugin validate --strict 校验插件结构
 ```
 

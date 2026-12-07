@@ -1,13 +1,40 @@
 # AInstall — AI-Assisted Interactive Installation Guide
 
 > **For AI Agents (Google Antigravity / Claude Code / Codex / Cursor):**
-> When a user asks you to install `agy-billion-panel` and `billion-context` (`bili`) following this document, **do not guess preferences silently**. Follow **Phase 0 → Phase 1 (interactive choice dialog) → Phase 2 (automated execution) → Phase 3 (verification)** strictly in order.
+> When a user asks you to install `agy-billion-panel` and `billion-context` (`bili`) following this document, **do not guess preferences silently and NEVER install before obtaining explicit risk acknowledgment**. Follow **Phase 0 (mandatory upstream bug consent dialog) → Phase 1 (silent pre-flight probe) → Phase 2 (interactive choice dialog) → Phase 3 (automated execution) → Phase 4 (verification)** strictly in order.
 >
 > **Cross-platform rule:** Adapt all shell commands to the user's actual OS (`macOS` / `Linux` → bash/zsh; `Windows` → PowerShell 5.1 / 7+). On Windows PowerShell, **never** run `which`, `chmod`, or `curl -sf` (in PowerShell 5.1 `curl` is an alias for `Invoke-WebRequest` and rejects `-sf`); use `Get-Command`, `Test-Path`, and `Invoke-RestMethod` instead.
 
 ---
 
-## Phase 0 — Silent Pre-Flight Probe (Before Asking the User)
+## Phase 0 — Mandatory Upstream Bug Consent Dialog (安装前强制弹窗确认 — 必须最先执行)
+
+> **HARD GATE — DO NOT SKIP OR MERGE WITH INSTALLATION STEPS:**
+> Before running any installer, downloading packages, modifying files, or asking installation preference questions, you **MUST** pop up a dedicated interactive confirmation dialog using your host's native multiple-choice dialog tool (e.g., `ask_question` in Google Antigravity, `AskUserQuestion` in Claude Code; only fall back to explicit text confirmation if your client has no dialog tool).
+
+In the dialog, clearly present the upstream `billion-context` risk and recovery method, and ask the user to explicitly confirm:
+
+### Risk Disclosure & Consent Question (弹窗文案参考)
+- **Question:**
+  > 安装前风险告知：上游 `billion-context`（目前截至 `v0.1.219` 尚未彻底修复）存在已知 Bug——在 Gemini 思考模型长对话触发压缩时，若折叠边界撞上近期消息保护区并切开并行工具调用，可能导致 `thought_signature` 丢失并触发上游 `400 INVALID_ARGUMENT (Function call is missing a thought_signature)`，使代理下当前会话报错无法继续（上游跟踪：`ranxianglei/billion-context` #6887 / #7913 / #7977）。
+  >
+  > **遇错恢复方式：** Antigravity 原生会话记录**不会损坏**；遇到该报错时，只需退出并改用**原版 Antigravity**（不走代理启动器）直接打开，即可无损继续原会话。
+  >
+  > 请确认你已知晓该上游 Bug，接受遇到时切回原版 Antigravity 使用，并决定是否继续安装？
+- **Options (single-select, 2 choices):**
+  1. `我已知晓该上游 Bug，遇到时会改用原版 Antigravity 继续会话，同意安装` *(Agree & continue installation)*
+  2. `不同意 / 暂不安装（等待上游 billion-context 修复后再试）` *(Decline — abort immediately)*
+
+### Mandatory Branching Rule
+- **If the user selects Option 2 (Decline) or does not explicitly agree:**
+  - **IMMEDIATELY STOP.** Do **NOT** clone or install `agy-billion-panel`, do **NOT** install `billion-context`, do **NOT** write `antigravity.json`, do **NOT** create any launcher, and do **NOT** proceed to Phase 1–4.
+  - Reply concisely confirming that installation was cancelled and no changes were made to the user's machine.
+- **Only if the user explicitly selects Option 1 (Agree):**
+  - Proceed to **Phase 1**.
+
+---
+
+## Phase 1 — Silent Pre-Flight Probe (After Consent, Before Asking Options)
 
 Run quick read-only checks first so your interactive questions can reflect the user's real machine:
 
@@ -23,9 +50,9 @@ Run quick read-only checks first so your interactive questions can reflect the u
 
 ---
 
-## Phase 1 — Interactive User Dialog (弹窗询问用户选项)
+## Phase 2 — Interactive User Dialog (弹窗询问安装选项)
 
-**IMPORTANT:** Use your host's native interactive multiple-choice dialog tool (e.g., `ask_question` in Google Antigravity, `AskUserQuestion` in Claude Code) to present the options below so the user can click to choose in one go. Only fall back to concise numbered text questions if your client has no native dialog tool.
+**IMPORTANT:** Only run this phase after the user explicitly agreed in **Phase 0**. Use your host's native interactive multiple-choice dialog tool (e.g., `ask_question` in Google Antigravity, `AskUserQuestion` in Claude Code) to present the options below so the user can click to choose in one go. Only fall back to concise numbered text questions if your client has no native dialog tool.
 
 Ask the following questions (adapt the script name shown in Q1 and Q5 to the user's detected OS; if `18789` is occupied, also ask for an alternative loopback port):
 
@@ -35,7 +62,7 @@ Ask the following questions (adapt the script name shown in Q1 and Q5 to the use
 
 ### Q2. 压缩摘要模式 / Compression Summary Mode
 - `(Recommended) 方案 A：主模型自摘要（最省事，无需外部 API Key）` — Sets `compress.externalSummary.enabled = false`.
-- `方案 B：外部摘要模型（复用本机已有 billion-context.json 的外部摘要服务商与凭据）` — Copies provider/target/credentials safely into the isolated `antigravity.json` (only recommend if Phase 0 detected an existing config/credential file).
+- `方案 B：外部摘要模型（复用本机已有 billion-context.json 的外部摘要服务商与凭据）` — Copies provider/target/credentials safely into the isolated `antigravity.json` (only recommend if Phase 1 detected an existing config/credential file).
 - `方案 C：外部摘要模型（手动配置新服务商与模型）` — Follow up once after this dialog to collect Base URL, API protocol (`openai` / `anthropic` / `google` / `responses`), target model(s), and credential source (API key or env var).
 
 ### Q3. 压缩触发阈值 / Compression Thresholds (512K Window)
@@ -57,11 +84,11 @@ Present the platform-appropriate label:
   - **Linux:** `~/.local/share/applications/antigravity-cdp.desktop` + `~/.local/bin/antigravity-cdp`
 - `暂不创建（后续可在插件「⚙️ 设置」中点击「一键生成当前平台启动器」，或自行配置环境变量）`
 
-> Once the user submits their choices (plus provider details if they picked Option C), execute **Phase 2** and **Phase 3** completely automatically without unnecessary back-and-forth.
+> Once the user submits their choices (plus provider details if they picked Option C), execute **Phase 3** and **Phase 4** completely automatically without unnecessary back-and-forth.
 
 ---
 
-## Phase 2 — Automated Execution & Mandatory Anti-Pitfall Guardrails
+## Phase 3 — Automated Execution & Mandatory Anti-Pitfall Guardrails
 
 Follow every guardrail below strictly to avoid known `billion-context` + Antigravity pitfalls:
 
@@ -149,7 +176,7 @@ Each launcher:
 
 ---
 
-## Phase 3 — Final Verification & Handoff
+## Phase 4 — Final Verification & Handoff
 
 Before finishing, verify and report all items concisely to the user:
 
@@ -165,3 +192,4 @@ Before finishing, verify and report all items concisely to the user:
      - Linux: Application menu **`Antigravity (CDP)`** (or `~/.local/bin/antigravity-cdp`)
    - Open **`agy-billion-panel`** in the auxiliary sidebar (Overview / Embedded Console / Settings).
    - Remind them they can hot-edit thresholds, toggle external summary, add future 512K models in 1 click (saving automatically calls `POST /__bili/config/reload` on the running proxy, and manual file edits can use **🔄 热重载配置**), regenerate the platform launcher, update `billion-context` or `agy-billion-panel`, and toggle Claude Studio / Usage Monitor sync anytime under **⚙️ Settings**.
+   - Reiterate the quick recovery tip: if a Gemini session ever hits `400 missing a thought_signature` under the proxy (`billion-context ≤ v0.1.219`), the native conversation is intact—simply quit and reopen with the **original Antigravity** launcher to continue.

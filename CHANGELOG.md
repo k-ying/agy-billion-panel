@@ -4,6 +4,15 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.4] - 2026-12-07
+
+### Added
+- **Prominent Upstream `billion-context` (`≤ v0.1.219`) `thought_signature` 400 Warning & Pre-Install Consent Gate**:
+  - Added a prominent amber alert banner (`#upstream-bug-notice`) at the top of the **📊 概览** tab (collapsible to a persistent compact recovery reminder, never hidden completely) plus a matching warning inside **⚙️ 设置 → Billion Context 本体安装与更新** (`#bili-upstream-bug-notice`), explaining the upstream Gemini parallel tool-call `thought_signature` HTTP 400 bug, clarifying that native Antigravity conversations remain intact and can be resumed with the original Antigravity app, and providing a one-click **查看追踪** button (`/api/open-upstream-issue` → upstream issue `#7977`).
+  - Added prominent `> [!WARNING]` disclosure blocks near the top of [`README.md`](README.md) and [`README.zh-CN.md`](README.zh-CN.md) with upstream issue/PR tracking links (`#6887`, `#7913`, `#7977`, `#7914`, `#7915`, `#6888`, `#7965`).
+  - Added a mandatory blocking **Phase 0 Upstream Bug Consent Dialog** (`ask_question`) to [`AInstall.md`](AInstall.md) before any installation or probing begins—requiring the user to explicitly acknowledge the upstream bug and fallback-to-stock-Antigravity recovery method, and aborting immediately with zero system changes if declined.
+  - Added regression test coverage in [`tests/web-assets.test.mjs`](tests/web-assets.test.mjs).
+
 ## [1.5.3] - 2026-12-06
 
 ### Added

@@ -34,6 +34,25 @@
 
     <!-- Tab 1: Overview -->
     <main id="view-overview" class="content tab-panel active">
+      <section id="upstream-bug-notice" class="upstream-alert" role="alert">
+        <div class="upstream-alert-head">
+          <div class="upstream-alert-title">
+            <span aria-hidden="true">⚠️</span>
+            <span>上游 billion-context (≤ v0.1.219) 已知 Bug</span>
+          </div>
+          <div class="upstream-alert-actions">
+            <button id="btn-upstream-issue" type="button" class="mini-toggle" title="在浏览器打开上游 Issue #7977 追踪修复进度">查看追踪</button>
+            <button id="btn-toggle-upstream-notice" type="button" class="mini-toggle" aria-expanded="true">收起</button>
+          </div>
+        </div>
+        <div class="upstream-alert-collapsed-tip">Gemini 并行调用被压缩切开可能报 <code>400</code>；<strong>原生会话未损坏</strong>，请退出改用<strong>原版 Antigravity</strong> 继续。</div>
+        <div id="upstream-bug-body" class="upstream-alert-body">
+          <p>Gemini 长对话压缩若撞上保护区并切开并行工具调用，可能丢失 <code>thought_signature</code> 并触发上游 <code>400</code> 报错，导致代理下当前会话无法继续。</p>
+          <p class="upstream-alert-recovery"><strong>原生会话未损坏：</strong>遇错请退出并改用<strong>原版 Antigravity</strong>（不走代理启动器）直接打开，即可无损继续。</p>
+          <div class="upstream-alert-meta">上游跟踪：<code>ranxianglei/billion-context</code> #6887 · #7913 · #7977（待上游修复）</div>
+        </div>
+      </section>
+
       <section class="kpis">
         <div class="kpi">
           <div class="kpi-label">会话数</div>
@@ -378,6 +397,10 @@
 
           <div id="bili-restart-banner" class="notice warn" hidden>
             <span>本地已安装版本与当前运行中的代理版本不一致，重启代理后生效。</span>
+          </div>
+
+          <div id="bili-upstream-bug-notice" class="notice warn">
+            <span>⚠️ 上游已知 Bug（≤ v0.1.219）：Gemini 并行工具调用被压缩切开时可能报 <code>400 missing a thought_signature</code>。原生会话未损坏，遇错请退出改用<strong>原版 Antigravity</strong> 启动即可无损继续。</span>
           </div>
 
           <div class="action-grid">
