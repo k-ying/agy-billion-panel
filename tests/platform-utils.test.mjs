@@ -10,11 +10,13 @@ import {
   findExecutable,
   getEnvPath,
   getPlatformLauncherHint,
+  isNodeBinaryPath,
   mergeEnvWithPath,
   normalizePathForCompare,
   openExternalTarget,
   quoteWindowsCmdArg,
   readBiliPackageInfo,
+  resolveNodeExecutable,
   resolveNpmCliScript,
 } from '../sidecars/panel/src/platform-utils.mjs';
 
@@ -165,4 +167,62 @@ test('openExternalTarget uses detached spawn on Linux and PowerShell/explorer on
   assert.equal(winRevealCaptured.cmd, 'explorer.exe');
   assert.deepEqual(winRevealCaptured.args, ['/select,C:\\Users\\alice\\bili.log']);
   assert.equal(winRevealCaptured.opts.detached, true);
+});
+
+test('isNodeBinaryPath and resolveNodeExecutable prefer standalone node over Electron host binaries', () => {
+  assert.equal(isNodeBinaryPath('/usr/bin/node', 'linux'), true);
+  assert.equal(isNodeBinaryPath('/home/alice/.local/bin/node22', 'linux'), true);
+  assert.equal(isNodeBinaryPath('/opt/Antigravity/antigravity', 'linux'), false);
+  assert.equal(isNodeBinaryPath('/Applications/Antigravity.app/Contents/MacOS/Antigravity', 'darwin'), false);
+  assert.equal(isNodeBinaryPath('C:\\Program Files\\nodejs\\node.exe', 'win32'), true);
+  assert.equal(isNodeBinaryPath('C:\\Users\\alice\\AppData\\Local\\Programs\\Antigravity\\Antigravity.exe', 'win32'), false);
+
+  const dir = mkdtempSync(join(tmpdir(), 'agy-bp-node-resolve-'));
+  try {
+    const binDir = join(dir, 'bin');
+    const appDir = join(dir, 'Antigravity');
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(appDir, { recursive: true });
+
+    const fakeElectron = join(appDir, 'antigravity');
+    const fakeNode = join(binDir, 'node');
+    writeFileSync(fakeElectron, '#!/bin/sh\n');
+    writeFileSync(fakeNode, '#!/bin/sh\n');
+
+    // Prefers standalone node from candidateDirs when execPath is Electron binary
+    assert.equal(
+      resolveNodeExecutable({ candidateDirs: [binDir], execPath: fakeElectron, platform: 'linux' }),
+      fakeNode
+    );
+
+    // Falls back to Electron execPath only when no standalone node exists and fallback is allowed
+    const emptyDir = join(dir, 'empty');
+    mkdirSync(emptyDir, { recursive: true });
+    assert.equal(
+      resolveNodeExecutable({
+        candidateDirs: [emptyDir],
+        execPath: fakeElectron,
+        platform: 'linux',
+        allowExecPathFallback: true,
+      }),
+      fakeElectron
+    );
+    assert.equal(
+      resolveNodeExecutable({
+        candidateDirs: [emptyDir],
+        execPath: fakeElectron,
+        platform: 'linux',
+        allowExecPathFallback: false,
+      }),
+      ''
+    );
+
+    // Uses execPath directly when it is already a standalone node binary
+    assert.equal(
+      resolveNodeExecutable({ candidateDirs: [emptyDir], execPath: fakeNode, platform: 'linux' }),
+      fakeNode
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

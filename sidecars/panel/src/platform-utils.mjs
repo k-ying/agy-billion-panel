@@ -153,6 +153,45 @@ export function findExecutable(name, candidateDirs, platform = process.platform)
   return '';
 }
 
+/**
+ * Returns true when `binPath` looks like a standalone Node.js executable (`node`, `node.exe`, `node22`, etc.)
+ * rather than an Electron host binary (e.g., `/opt/Antigravity/antigravity` or `Antigravity.exe`).
+ */
+export function isNodeBinaryPath(binPath, platform = process.platform) {
+  const clean = String(binPath || '').trim();
+  if (!clean) return false;
+  const parts = platform === 'win32' ? clean.split(/[\\/]/) : clean.split('/');
+  const base = (parts[parts.length - 1] || '').toLowerCase();
+  if (platform === 'win32') {
+    return base === 'node.exe' || base === 'node';
+  }
+  return base === 'node' || /^node\d+(?:\.\d+)*$/.test(base);
+}
+
+/**
+ * Resolves a standalone Node.js binary for spawning external processes (`bili`, launcher generators).
+ * When running inside Antigravity's Electron sidecar (`process.execPath` points to the Antigravity
+ * Electron binary), prefers a standalone `node` from `candidateDirs` so spawned proxies do not run
+ * under the Antigravity executable name (which otherwise deadlocks launcher exit watchers and breaks
+ * generated standalone launchers that lack `ELECTRON_RUN_AS_NODE=1`).
+ */
+export function resolveNodeExecutable({
+  candidateDirs = [],
+  execPath = process.execPath,
+  platform = process.platform,
+  allowExecPathFallback = true,
+} = {}) {
+  if (execPath && isNodeBinaryPath(execPath, platform) && existsSync(execPath)) {
+    return execPath;
+  }
+  const standaloneNode = findExecutable('node', candidateDirs, platform);
+  if (standaloneNode) return standaloneNode;
+  if (allowExecPathFallback && execPath && existsSync(execPath)) {
+    return execPath;
+  }
+  return '';
+}
+
 export function isWindowsBatchFile(filePath) {
   return /\.(?:cmd|bat)$/i.test(String(filePath || '').trim());
 }

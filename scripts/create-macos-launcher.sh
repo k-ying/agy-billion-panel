@@ -32,7 +32,24 @@ if [[ ! -d "${TARGET_APP}" ]]; then
   exit 1
 fi
 
-NODE_BIN="${AGY_NODE_BIN:-$(command -v node || echo "${BILI_PREFIX}/bin/node")}"
+resolve_node_bin() {
+  local cand="${AGY_NODE_BIN:-}"
+  if [[ -n "${cand}" && -x "${cand}" ]]; then
+    local base
+    base="$(basename "${cand}")"
+    if [[ "${base}" == "node" || "${base}" =~ ^node[0-9]+(\.[0-9]+)*$ ]]; then
+      echo "${cand}"
+      return 0
+    fi
+  fi
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  echo "${BILI_PREFIX}/bin/node"
+}
+
+NODE_BIN="$(resolve_node_bin)"
 BILI_BIN="${BILI_PREFIX}/bin/bili"
 URL_HOST="${BILI_HOST}"
 if [[ "${URL_HOST}" == "::1" ]]; then
@@ -55,6 +72,7 @@ BILI_LOG="\${BILI_STATE}/bili.log"
 BILI_PID_FILE="\${BILI_STATE}/bili.pid"
 WATCHER_PID_FILE="\${BILI_STATE}/watcher.pid"
 
+unset ELECTRON_RUN_AS_NODE
 /bin/mkdir -p "\$BILI_SESSIONS" "\$BILI_STATE"
 
 if [ -x "\$BILI_BIN" ] || [ -f "\$BILI_BIN" ]; then
@@ -86,9 +104,17 @@ fi
 
 NEED_WATCHER=1
 if [ -f "\$WATCHER_PID_FILE" ]; then
-  OLD_WPID=\$(/bin/cat "\$WATCHER_PID_FILE" 2>/dev/null)
+  OLD_WPID=\$(/usr/bin/tr -dc '0-9' < "\$WATCHER_PID_FILE" 2>/dev/null || true)
   if [ -n "\$OLD_WPID" ] && /bin/kill -0 "\$OLD_WPID" 2>/dev/null; then
-    NEED_WATCHER=0
+    OLD_WCMD=\$(/bin/ps -p "\$OLD_WPID" -o args= 2>/dev/null || true)
+    case "\$OLD_WCMD" in
+      *agy-bili-watcher-v2*)
+        NEED_WATCHER=0
+        ;;
+      *agy_alive*|*WATCHER_PID_FILE*)
+        /bin/kill -TERM "\$OLD_WPID" 2>/dev/null || true
+        ;;
+    esac
   fi
 fi
 
@@ -99,7 +125,25 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
     TARGET_BIN="\$3"
     echo \$\$ > "\$WATCHER_PID_FILE"
     agy_alive() {
-      /bin/ps -Ao pid=,args= | /usr/bin/awk -v target="\$TARGET_BIN" '\''index(\$0, target) > 0 && index(\$0, "awk") == 0 {found=1} END {exit !found}'\''
+      BPID_CUR=""
+      if [ -f "\$BILI_PID_FILE" ]; then
+        BPID_CUR=\$(/usr/bin/tr -dc '\''0-9'\'' < "\$BILI_PID_FILE" 2>/dev/null || true)
+      fi
+      /bin/ps -Ao pid=,args= | /usr/bin/awk -v wpid="\$\$" -v bpid="\$BPID_CUR" -v target="\$TARGET_BIN" '\''
+        {
+          pid = \$1
+          if (pid == wpid || (bpid != "" && pid == bpid)) next
+          cmd = \$0
+          sub(/^[ \t]*[0-9]+[ \t]+/, "", cmd)
+          if (index(cmd, "billion-context") > 0 || index(cmd, "antigravity-cdp") > 0 || index(cmd, "agy-bili-watcher") > 0) next
+          if (cmd ~ /(^|[ \t\\/])bili([ \t]|\$)/) next
+          if (target != "" && index(cmd, target) == 1) {
+            nextch = substr(cmd, length(target) + 1, 1)
+            if (nextch == "" || nextch ~ /[ \t]/) { found = 1; exit }
+          }
+        }
+        END { exit !found }
+      '\''
     }
     i=0
     while [ \$i -lt 30 ]; do
@@ -114,24 +158,29 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
     done
     BPID=""
     if [ -f "\$BILI_PID_FILE" ]; then
-      BPID=\$(/bin/cat "\$BILI_PID_FILE" 2>/dev/null)
+      BPID=\$(/usr/bin/tr -dc '\''0-9'\'' < "\$BILI_PID_FILE" 2>/dev/null || true)
     fi
     if [ -n "\$BPID" ] && /bin/kill -0 "\$BPID" 2>/dev/null; then
-      /bin/kill -TERM "\$BPID" 2>/dev/null || true
-      j=0
-      while [ \$j -lt 20 ]; do
-        if ! /bin/kill -0 "\$BPID" 2>/dev/null; then
-          break
-        fi
-        /bin/sleep 0.1
-        j=\$((j + 1))
-      done
-      if /bin/kill -0 "\$BPID" 2>/dev/null; then
-        /bin/kill -KILL "\$BPID" 2>/dev/null || true
-      fi
+      BCMD=\$(/bin/ps -p "\$BPID" -o args= 2>/dev/null || true)
+      case "\$BCMD" in
+        ""|*billion-context*|"bili "*|*"/bili "*|*" bili "*|*"/bili")
+          /bin/kill -TERM "\$BPID" 2>/dev/null || true
+          j=0
+          while [ \$j -lt 20 ]; do
+            if ! /bin/kill -0 "\$BPID" 2>/dev/null; then
+              break
+            fi
+            /bin/sleep 0.1
+            j=\$((j + 1))
+          done
+          if /bin/kill -0 "\$BPID" 2>/dev/null; then
+            /bin/kill -KILL "\$BPID" 2>/dev/null || true
+          fi
+          ;;
+      esac
     fi
     /bin/rm -f "\$BILI_PID_FILE" "\$WATCHER_PID_FILE"
-  ' _ "\$BILI_PID_FILE" "\$WATCHER_PID_FILE" "${TARGET_APP}/Contents/MacOS/Antigravity" </dev/null >/dev/null 2>&1 &
+  ' _ "\$BILI_PID_FILE" "\$WATCHER_PID_FILE" "${TARGET_APP}/Contents/MacOS/Antigravity" "agy-bili-watcher-v2" </dev/null >/dev/null 2>&1 &
 fi
 EOF
 
@@ -161,7 +210,7 @@ cat > "${OUT_APP}/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.5.0</string>
+  <string>1.5.5</string>
   <key>LSUIElement</key>
   <true/>
 </dict>

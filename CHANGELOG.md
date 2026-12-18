@@ -4,6 +4,20 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.5] - 2026-12-25
+
+### Fixed
+- **Fixed Linux (and macOS/Windows) Launcher Exit-Watcher Self-Preservation Deadlock**:
+  - Previously, because the sidecar runs inside Antigravity's Electron host (`process.execPath` points to `/opt/Antigravity/antigravity`, `Antigravity`, or `Antigravity.exe`), [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) spawned/restarted `bili` under the Antigravity Electron binary instead of standalone `node`, and [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) forwarded that Electron `execPath` as `AGY_NODE_BIN` / `-NodeExe`. Meanwhile, the Linux watcher's `agy_alive()` matched any process line containing the substring `antigravity` without excluding `bili.pid` or `billion-context`, causing the watcher to mistake the Electron-spawned `bili` process (or unrelated commands mentioning `antigravity` in their arguments) for a live Antigravity window and never shut down `bili` on exit.
+  - Added `isNodeBinaryPath()` and `resolveNodeExecutable()` in [`sidecars/panel/src/platform-utils.mjs`](sidecars/panel/src/platform-utils.mjs) and wired them into [`sidecars/panel/src/bili-manager.mjs`](sidecars/panel/src/bili-manager.mjs) and [`sidecars/panel/src/launcher-service.mjs`](sidecars/panel/src/launcher-service.mjs) so `bili` and generated launchers always prefer a standalone `node` binary (stripping inherited `ELECTRON_RUN_AS_NODE`, and falling back to Electron `execPath` with `ELECTRON_RUN_AS_NODE=1` only when no standalone `node` exists).
+  - Hardened [`scripts/create-linux-launcher.sh`](scripts/create-linux-launcher.sh) and [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh):
+    - `agy_alive()` now matches the actual Antigravity executable path/basename (including `.AppImage` mounts) instead of arbitrary argument substrings, dynamically excludes the current `$BILI_PID_FILE` PID, watcher PID, `billion-context`, `antigravity-cdp`, and `bili` invocations, and verifies the target process command before sending `SIGTERM` to avoid killing recycled PIDs.
+    - Tagged the upgraded watcher as `agy-bili-watcher-v2` so relaunching with a regenerated launcher automatically stops any lingering pre-v2 stuck watcher; rejected non-`node` `AGY_NODE_BIN` values and unset inherited `ELECTRON_RUN_AS_NODE`.
+  - Hardened [`scripts/create-windows-launcher.ps1`](scripts/create-windows-launcher.ps1) to reject non-`node` `-NodeExe` / `AGY_NODE_BIN` inputs and parse `tasklist` CSV PIDs so `isTargetProcessAlive()` ignores `bili.pid` and the watcher PID.
+  - **Upgrade note (Linux/macOS/Windows):** Existing launcher users should re-click **🚀 一键生成当前平台启动器** in **⚙️ Settings** (or re-run the platform `scripts/create-*-launcher.*` script) once to refresh the wrapper with `agy-bili-watcher-v2`.
+- **Tests & Documentation**:
+  - Added unit and end-to-end Linux watcher lifecycle simulation tests in [`tests/platform-utils.test.mjs`](tests/platform-utils.test.mjs), [`tests/bili-manager.test.mjs`](tests/bili-manager.test.mjs), and [`tests/launcher-service.test.mjs`](tests/launcher-service.test.mjs).
+
 ## [1.5.4] - 2026-12-07
 
 ### Added

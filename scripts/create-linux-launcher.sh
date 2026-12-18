@@ -102,8 +102,25 @@ if [[ -z "${TARGET_BIN}" ]]; then
   exit 1
 fi
 
+resolve_node_bin() {
+  local cand="${AGY_NODE_BIN:-}"
+  if [[ -n "${cand}" && -x "${cand}" ]]; then
+    local base
+    base="$(basename "${cand}")"
+    if [[ "${base}" == "node" || "${base}" =~ ^node[0-9]+(\.[0-9]+)*$ ]]; then
+      echo "${cand}"
+      return 0
+    fi
+  fi
+  if command -v node >/dev/null 2>&1; then
+    command -v node
+    return 0
+  fi
+  echo "${BILI_PREFIX}/bin/node"
+}
+
 ICON_NAME="$(detect_antigravity_icon)"
-NODE_BIN="${AGY_NODE_BIN:-$(command -v node || echo "${BILI_PREFIX}/bin/node")}"
+NODE_BIN="$(resolve_node_bin)"
 BILI_BIN="${BILI_PREFIX}/bin/bili"
 URL_HOST="${BILI_HOST}"
 if [[ "${URL_HOST}" == "::1" ]]; then
@@ -166,9 +183,10 @@ if [[ -n "\${BILI_SCRIPT}" ]]; then
   fi
 fi
 
-# Strip inherited AppImage mount-point vars so launched child doesn't inherit stale /tmp/.mount_* paths
+# Strip inherited AppImage / Electron-node env pollution so launched children run cleanly
 if [[ "\${APPDIR:-}" == /tmp/.mount_* ]]; then unset APPDIR; fi
 if [[ "\${APPIMAGE:-}" == /tmp/.mount_* ]]; then unset APPIMAGE; fi
+unset ELECTRON_RUN_AS_NODE
 
 PROXY_ACTIVE=0
 if probe_health; then
@@ -184,9 +202,15 @@ fi
 
 NEED_WATCHER=1
 if [[ -f "\${WATCHER_PID_FILE}" ]]; then
-  OLD_WPID="\$(cat "\${WATCHER_PID_FILE}" 2>/dev/null || true)"
+  OLD_WPID="\$(tr -dc '0-9' < "\${WATCHER_PID_FILE}" 2>/dev/null || true)"
   if [[ -n "\${OLD_WPID}" ]] && kill -0 "\${OLD_WPID}" 2>/dev/null; then
-    NEED_WATCHER=0
+    OLD_WCMD="\$(ps -p "\${OLD_WPID}" -o args= 2>/dev/null || true)"
+    if [[ "\${OLD_WCMD}" == *"agy-bili-watcher-v2"* ]]; then
+      NEED_WATCHER=0
+    elif [[ "\${OLD_WCMD}" == *"agy_alive"* || "\${OLD_WCMD}" == *"WATCHER_PID_FILE"* ]]; then
+      # Replace legacy watcher that could deadlock on Electron-spawned bili or arg substring matches
+      kill -TERM "\${OLD_WPID}" 2>/dev/null || true
+    fi
   fi
 fi
 
@@ -194,10 +218,36 @@ if [[ "\${NEED_WATCHER}" -eq 1 ]]; then
   nohup bash -c '
     BILI_PID_FILE="\$1"
     WATCHER_PID_FILE="\$2"
-    TARGET_MATCH="\$3"
+    TARGET_BIN="\$3"
+    TARGET_BASE="\$4"
     echo \$\$ > "\$WATCHER_PID_FILE"
     agy_alive() {
-      ps -eo pid=,args= | awk -v t="\$TARGET_MATCH" '\''index(\$0, t) > 0 && index(\$0, "awk") == 0 && index(\$0, "antigravity-cdp") == 0 {found=1} END {exit !found}'\''
+      local bpid=""
+      if [[ -f "\$BILI_PID_FILE" ]]; then
+        bpid="\$(tr -dc '\''0-9'\'' < "\$BILI_PID_FILE" 2>/dev/null || true)"
+      fi
+      ps -eo pid=,args= | awk -v wpid="\$\$" -v bpid="\$bpid" -v tbin="\$TARGET_BIN" -v tbase="\$TARGET_BASE" '\''
+        {
+          pid = \$1
+          if (pid == wpid || (bpid != "" && pid == bpid)) next
+          cmd = \$0
+          sub(/^[ \t]*[0-9]+[ \t]+/, "", cmd)
+          if (index(cmd, "billion-context") > 0 || index(cmd, "antigravity-cdp") > 0 || index(cmd, "agy-bili-watcher") > 0) next
+          if (cmd ~ /(^|[ \t\\/])bili([ \t]|\$)/) next
+          if (tbin != "" && index(cmd, tbin) == 1) {
+            nextch = substr(cmd, length(tbin) + 1, 1)
+            if (nextch == "" || nextch ~ /[ \t]/) { found = 1; exit }
+          }
+          exe = \$2
+          sub(/^.*\\//, "", exe)
+          lexe = tolower(exe)
+          lbase = tolower(tbase)
+          if (lbase != "" && (lexe == lbase || (lbase ~ /\.appimage\$/ && lexe == "antigravity"))) {
+            found = 1; exit
+          }
+        }
+        END { exit !found }
+      '\''
     }
     for _ in \$(seq 1 30); do
       agy_alive && break
@@ -206,17 +256,20 @@ if [[ "\${NEED_WATCHER}" -eq 1 ]]; then
     while agy_alive; do
       sleep 3
     done
-    BPID="\$(cat "\$BILI_PID_FILE" 2>/dev/null || true)"
+    BPID="\$(tr -dc '\''0-9'\'' < "\$BILI_PID_FILE" 2>/dev/null || true)"
     if [[ -n "\$BPID" ]] && kill -0 "\$BPID" 2>/dev/null; then
-      kill -TERM "\$BPID" 2>/dev/null || true
-      for _ in \$(seq 1 20); do
-        kill -0 "\$BPID" 2>/dev/null || break
-        sleep 0.1
-      done
-      kill -0 "\$BPID" 2>/dev/null && kill -KILL "\$BPID" 2>/dev/null || true
+      BCMD="\$(ps -p "\$BPID" -o args= 2>/dev/null || true)"
+      if [[ -z "\$BCMD" || "\$BCMD" == *"billion-context"* || "\$BCMD" == "bili "* || "\$BCMD" == *"/bili "* || "\$BCMD" == *" bili "* || "\$BCMD" == *"/bili" ]]; then
+        kill -TERM "\$BPID" 2>/dev/null || true
+        for _ in \$(seq 1 20); do
+          kill -0 "\$BPID" 2>/dev/null || break
+          sleep 0.1
+        done
+        kill -0 "\$BPID" 2>/dev/null && kill -KILL "\$BPID" 2>/dev/null || true
+      fi
     fi
     rm -f "\$BILI_PID_FILE" "\$WATCHER_PID_FILE"
-  ' _ "\${BILI_PID_FILE}" "\${WATCHER_PID_FILE}" "\$(basename "\${TARGET_BIN}")" </dev/null >/dev/null 2>&1 &
+  ' _ "\${BILI_PID_FILE}" "\${WATCHER_PID_FILE}" "\${TARGET_BIN}" "\$(basename "\${TARGET_BIN}")" "agy-bili-watcher-v2" </dev/null >/dev/null 2>&1 &
 fi
 EOF
 

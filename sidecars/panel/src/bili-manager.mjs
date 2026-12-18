@@ -5,9 +5,11 @@ import {
   buildCandidateBinDirs,
   buildCommandInvocation,
   findExecutable,
+  isNodeBinaryPath,
   isWindowsBatchFile,
   mergeEnvWithPath,
   readBiliPackageInfo,
+  resolveNodeExecutable,
   resolveNpmCliScript,
 } from './platform-utils.mjs';
 
@@ -55,21 +57,34 @@ export function readBiliPackageVersionFromBin(binPath, { biliPrefixDir = '' } = 
   return readBiliPackageInfo({ biliBin: binPath, biliPrefixDir }).version;
 }
 
+function buildNodeChildEnv(baseEnv, nodeBin, platform) {
+  const next = { ...(baseEnv || {}) };
+  if (nodeBin && !isNodeBinaryPath(nodeBin, platform)) {
+    next.ELECTRON_RUN_AS_NODE = '1';
+  } else {
+    delete next.ELECTRON_RUN_AS_NODE;
+  }
+  return next;
+}
+
 function readBiliVersionViaCli({ biliBin, biliEntryScript, nodeBin, env, platform }) {
   return new Promise((resolveVersion) => {
     let invocation;
+    let execEnv = env;
     if (nodeBin && biliEntryScript) {
       invocation = {
         command: nodeBin,
         args: [biliEntryScript, '--version'],
         options: { shell: false, windowsHide: true },
       };
+      execEnv = buildNodeChildEnv(env, nodeBin, platform);
     } else if (nodeBin && platform !== 'win32' && biliBin) {
       invocation = {
         command: nodeBin,
         args: [biliBin, '--version'],
         options: { shell: false, windowsHide: true },
       };
+      execEnv = buildNodeChildEnv(env, nodeBin, platform);
     } else if (biliBin) {
       invocation = buildCommandInvocation(biliBin, ['--version'], { platform, env });
     } else {
@@ -80,7 +95,7 @@ function readBiliVersionViaCli({ biliBin, biliEntryScript, nodeBin, env, platfor
     execFile(
       invocation.command,
       invocation.args,
-      { ...invocation.options, env, timeout: 4000 },
+      { ...invocation.options, env: execEnv, timeout: 4000 },
       (err, stdout, stderr) => {
         if (err) {
           resolveVersion('');
@@ -163,7 +178,12 @@ export function createBiliManager({
     const augmentedEnv = mergeEnvWithPath(env, binDirs, platform);
     const biliBin = findExecutable('bili', binDirs, platform);
     const npmBin = findExecutable('npm', binDirs, platform);
-    const nodeBin = existsSync(execPath) ? execPath : findExecutable('node', binDirs, platform);
+    const nodeBin = resolveNodeExecutable({
+      candidateDirs: binDirs,
+      execPath,
+      platform,
+      allowExecPathFallback: true,
+    });
     const biliPkgInfo = readBiliPackageInfo({ biliBin, biliPrefixDir: paths.biliPrefixDir });
 
     return {
@@ -382,6 +402,7 @@ export function createBiliManager({
 
     try {
       let invocation;
+      let spawnEnv = augmentedEnv;
       const npmCliScript = platform === 'win32' && isWindowsBatchFile(npmBin) ? resolveNpmCliScript(npmBin) : '';
       if (npmCliScript && nodeBin) {
         invocation = {
@@ -389,13 +410,14 @@ export function createBiliManager({
           args: [npmCliScript, ...args],
           options: { shell: false, windowsHide: true },
         };
+        spawnEnv = buildNodeChildEnv(augmentedEnv, nodeBin, platform);
       } else {
         invocation = buildCommandInvocation(npmBin, args, { platform, env: augmentedEnv });
       }
 
       const child = spawnImpl(invocation.command, invocation.args, {
         ...invocation.options,
-        env: augmentedEnv,
+        env: spawnEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       activeChild = child;
@@ -474,20 +496,24 @@ export function createBiliManager({
 
     const startArgs = ['start', '--host', settings.biliHost, '--port', String(settings.biliPort)];
     let invocation;
-    // Prefer running the JS entrypoint directly with `node` on ALL platforms (avoids Windows .cmd EINVAL,
-    // prevents flashing console windows, and ensures child.pid is the actual bili node process).
+    let baseProxyEnv = augmentedEnv;
+    // Prefer running the JS entrypoint directly with standalone `node` on ALL platforms (avoids Windows
+    // .cmd EINVAL, prevents flashing console windows, keeps child.pid accurate, and avoids spawning bili
+    // under the Antigravity Electron binary name which would deadlock launcher exit watchers).
     if (nodeBin && biliEntryScript) {
       invocation = {
         command: nodeBin,
         args: [biliEntryScript, ...startArgs],
         options: { shell: false, windowsHide: true },
       };
+      baseProxyEnv = buildNodeChildEnv(augmentedEnv, nodeBin, platform);
     } else if (nodeBin && platform !== 'win32' && biliBin) {
       invocation = {
         command: nodeBin,
         args: [biliBin, ...startArgs],
         options: { shell: false, windowsHide: true },
       };
+      baseProxyEnv = buildNodeChildEnv(augmentedEnv, nodeBin, platform);
     } else {
       invocation = buildCommandInvocation(biliBin, startArgs, { platform, env: augmentedEnv });
     }
@@ -500,7 +526,7 @@ export function createBiliManager({
         detached: true,
         stdio: ['ignore', stdoutFd, stdoutFd],
         env: {
-          ...augmentedEnv,
+          ...baseProxyEnv,
           BILI_CONFIG_FILE: paths.biliConfigPath,
           BILI_SESSIONS_DIR: paths.biliSessionsDir,
           ACP_LOG_FILE: paths.biliLogPath,

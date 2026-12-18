@@ -212,3 +212,67 @@ test('createBiliManager handles Windows flat prefix, npm.cmd -> npm-cli.js, and 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('createBiliManager prefers standalone node over Electron execPath and strips ELECTRON_RUN_AS_NODE', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agy-bp-mgr-electron-'));
+  try {
+    const prefixDir = join(dir, '.local');
+    const binDir = join(prefixDir, 'bin');
+    const appDir = join(dir, 'opt', 'Antigravity');
+    const pkgDir = join(prefixDir, 'lib', 'node_modules', 'billion-context');
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(appDir, { recursive: true });
+    mkdirSync(join(pkgDir, 'dist'), { recursive: true });
+
+    const standaloneNode = join(binDir, 'node');
+    const electronBin = join(appDir, 'antigravity');
+    const biliEntry = join(pkgDir, 'dist', 'index.js');
+    writeFileSync(standaloneNode, '#!/bin/sh\n');
+    writeFileSync(electronBin, '#!/bin/sh\n');
+    writeFileSync(
+      join(pkgDir, 'package.json'),
+      JSON.stringify({ name: 'billion-context', version: '0.1.219', bin: { bili: 'dist/index.js' } })
+    );
+    writeFileSync(biliEntry, '// bili\n');
+
+    const spawns = [];
+    const mockSpawn = (cmd, args, opts) => {
+      spawns.push({ cmd, args, opts });
+      const child = new EventEmitter();
+      child.pid = 51515;
+      child.unref = () => {};
+      return child;
+    };
+
+    let healthCalls = 0;
+    const mockFetch = async (url) => {
+      if (String(url).includes('/__bili/health')) {
+        healthCalls += 1;
+        if (healthCalls >= 2) {
+          return { ok: true, json: async () => ({ ok: true, version: '0.1.219', pid: 51515 }) };
+        }
+        throw new Error('ECONNREFUSED');
+      }
+      return { ok: false, status: 404 };
+    };
+
+    const manager = createBiliManager({
+      getSettings: () => ({ biliHost: '127.0.0.1', biliPort: 18789, biliPrefix: prefixDir }),
+      fetchImpl: mockFetch,
+      spawnImpl: mockSpawn,
+      env: { PATH: binDir, ELECTRON_RUN_AS_NODE: '1' },
+      execPath: electronBin,
+      platform: 'linux',
+      homeDir: dir,
+    });
+
+    const startRes = await manager.startProxy();
+    assert.equal(startRes.ok, true);
+    assert.equal(spawns.length, 1);
+    assert.equal(spawns[0].cmd, standaloneNode);
+    assert.equal(spawns[0].args[0], realpathSync(biliEntry));
+    assert.equal(Object.prototype.hasOwnProperty.call(spawns[0].opts.env, 'ELECTRON_RUN_AS_NODE'), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

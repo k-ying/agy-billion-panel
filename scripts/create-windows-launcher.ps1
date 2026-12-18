@@ -67,8 +67,18 @@ if (-not $ResolvedTargetExe) {
   throw "Antigravity.exe was not found. Pass -TargetExe <path-to-Antigravity.exe> and retry."
 }
 
+function Test-IsNodeExe {
+  param([string]$Candidate)
+  if (-not $Candidate -or -not (Test-Path -LiteralPath $Candidate)) { return $false }
+  $leaf = [System.IO.Path]::GetFileName($Candidate)
+  return ($leaf -ieq "node.exe" -or $leaf -ieq "node")
+}
+
+if (-not (Test-IsNodeExe -Candidate $NodeExe)) {
+  $NodeExe = ""
+}
 if (-not $NodeExe) {
-  if ($env:AGY_NODE_BIN -and (Test-Path -LiteralPath $env:AGY_NODE_BIN)) {
+  if (Test-IsNodeExe -Candidate $env:AGY_NODE_BIN) {
     $NodeExe = $env:AGY_NODE_BIN
   } else {
     $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
@@ -158,15 +168,37 @@ function findBiliEntry() {
   return '';
 }
 
+function readManagedBiliPid() {
+  try {
+    if (!existsSync(CFG.pidPath)) return 0;
+    const n = Number(readFileSync(CFG.pidPath, 'utf8').trim());
+    return Number.isInteger(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function isTargetProcessAlive() {
   const exeName = basename(CFG.targetExe);
+  const exeLower = exeName.toLowerCase();
+  const bpid = readManagedBiliPid();
   try {
     const out = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${exeName}`, '/FO', 'CSV', '/NH'], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 4000,
     });
-    return out.toLowerCase().includes(exeName.toLowerCase());
+    const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    for (const line of lines) {
+      const match = line.match(/^"([^"]+)","(\d+)"/);
+      if (!match) continue;
+      const img = match[1].toLowerCase();
+      const pid = Number(match[2]);
+      if (img !== exeLower) continue;
+      if (pid === process.pid || (bpid > 0 && pid === bpid)) continue;
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }

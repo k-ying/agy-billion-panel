@@ -9,7 +9,9 @@ import {
   buildCommandInvocation,
   findExecutable,
   getPlatformLauncherHint,
+  isNodeBinaryPath,
   mergeEnvWithPath,
+  resolveNodeExecutable,
 } from './platform-utils.mjs';
 
 function defaultPluginRoot() {
@@ -151,17 +153,30 @@ export function createLauncherService({
       homeDir,
       platform,
     });
-    const mergedEnv = mergeEnvWithPath(
-      {
-        ...env,
-        BILI_HOST: settings.biliHost,
-        BILI_PORT: String(settings.biliPort),
-        BILI_PREFIX: paths.biliPrefixDir,
-        AGY_NODE_BIN: execPath,
-      },
-      binDirs,
-      platform
-    );
+    const envNodeBin =
+      env?.AGY_NODE_BIN && isNodeBinaryPath(env.AGY_NODE_BIN, platform) ? env.AGY_NODE_BIN : '';
+    const resolvedNodeBin =
+      envNodeBin ||
+      resolveNodeExecutable({
+        candidateDirs: binDirs,
+        execPath,
+        platform,
+        allowExecPathFallback: false,
+      }) ||
+      (isNodeBinaryPath(execPath, platform) ? execPath : '');
+    const launcherEnv = {
+      ...env,
+      BILI_HOST: settings.biliHost,
+      BILI_PORT: String(settings.biliPort),
+      BILI_PREFIX: paths.biliPrefixDir,
+    };
+    if (resolvedNodeBin) {
+      launcherEnv.AGY_NODE_BIN = resolvedNodeBin;
+    } else {
+      delete launcherEnv.AGY_NODE_BIN;
+    }
+    delete launcherEnv.ELECTRON_RUN_AS_NODE;
+    const mergedEnv = mergeEnvWithPath(launcherEnv, binDirs, platform);
 
     let cmd = '';
     let args = [];
@@ -181,9 +196,10 @@ export function createLauncherService({
         String(settings.biliPort),
         '-PrefixDir',
         paths.biliPrefixDir,
-        '-NodeExe',
-        execPath,
       ];
+      if (resolvedNodeBin) {
+        args.push('-NodeExe', resolvedNodeBin);
+      }
     } else {
       const bashBin = findExecutable('bash', binDirs, platform) || '/bin/bash';
       cmd = bashBin;
