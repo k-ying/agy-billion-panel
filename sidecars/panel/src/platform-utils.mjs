@@ -160,7 +160,7 @@ export function findExecutable(name, candidateDirs, platform = process.platform)
 export function isNodeBinaryPath(binPath, platform = process.platform) {
   const clean = String(binPath || '').trim();
   if (!clean) return false;
-  const parts = platform === 'win32' ? clean.split(/[\\/]/) : clean.split('/');
+  const parts = clean.split(/[\\/]/);
   const base = (parts[parts.length - 1] || '').toLowerCase();
   if (platform === 'win32') {
     return base === 'node.exe' || base === 'node';

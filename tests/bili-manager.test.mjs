@@ -269,8 +269,8 @@ test('createBiliManager prefers standalone node over Electron execPath and strip
     const startRes = await manager.startProxy();
     assert.equal(startRes.ok, true);
     assert.equal(spawns.length, 1);
-    assert.equal(spawns[0].cmd, standaloneNode);
-    assert.equal(spawns[0].args[0], realpathSync(biliEntry));
+    assert.equal(realpathSync(spawns[0].cmd), realpathSync(standaloneNode));
+    assert.equal(realpathSync(spawns[0].args[0]), realpathSync(biliEntry));
     assert.equal(Object.prototype.hasOwnProperty.call(spawns[0].opts.env, 'ELECTRON_RUN_AS_NODE'), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });

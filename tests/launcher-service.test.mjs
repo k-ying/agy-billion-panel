@@ -163,7 +163,14 @@ test('createLauncherService avoids passing Electron host binary as AGY_NODE_BIN 
     const winSvc = createLauncherService({
       platform: 'win32',
       homeDir: winHome,
-      env: { APPDATA: join(winHome, 'Roaming'), PATH: '' },
+      env: {
+        APPDATA: join(winHome, 'Roaming'),
+        LOCALAPPDATA: join(winHome, 'Local'),
+        ProgramFiles: join(winHome, 'ProgramFiles'),
+        'ProgramFiles(x86)': join(winHome, 'ProgramFilesX86'),
+        SystemRoot: join(winHome, 'Windows'),
+        PATH: '',
+      },
       pluginRoot: fakePluginRoot,
       execPath: fakeElectronWin,
       getSettings: () => ({ biliHost: '127.0.0.1', biliPort: 18789, biliPrefix: winPrefix }),
