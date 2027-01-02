@@ -4,6 +4,20 @@ All notable changes to `agy-billion-panel` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.6] - 2027-01-02
+
+### Fixed
+- **Fixed Launcher Watcher Prematurely Killing `bili` After Antigravity Symlink / Binary Rename (`antigravity` → `antigravity-app`)**:
+  - Newer Linux Antigravity packages symlink `/usr/bin/antigravity` → `/opt/Antigravity/antigravity-app`, causing the running process name to be `antigravity-app`. Because `v1.5.5`'s `agy-bili-watcher-v2` only matched the symlink basename (`antigravity`), it mistook the launched Antigravity instance as already exited right after startup and immediately terminated `bili` with `SIGTERM`, leaving Antigravity pointing at a dead `CLOUD_CODE_URL` proxy.
+  - Updated [`scripts/create-linux-launcher.sh`](scripts/create-linux-launcher.sh) to resolve `readlink -f "${TARGET_BIN}"` at runtime (matching both the symlink path/basename and real target path/basename, plus `antigravity-app` and `/opt/Antigravity/antigravity-app` candidate detection), require 2 consecutive offline checks (`1.5s` apart) before stopping `bili` to prevent transient exec/handoff false kills, and bump the watcher tag to `agy-bili-watcher-v3` (automatically replacing lingering v1/v2 watchers).
+  - Hardened [`scripts/create-macos-launcher.sh`](scripts/create-macos-launcher.sh) to read `CFBundleExecutable` from `Info.plist`, match executables under `${TARGET_APP}/Contents/MacOS/` (still excluding `bili`/`billion-context`), debounce exit detection (`2` misses), and upgrade to `agy-bili-watcher-v3`.
+  - Hardened [`scripts/create-windows-launcher.ps1`](scripts/create-windows-launcher.ps1) to include `Antigravity-app.exe` candidates, resolve symlink/realpath target names in `isTargetProcessAlive()`, and require 2 consecutive misses before stopping `bili`.
+- **Added Runtime `NODE_BIN` Fallback Across All Platform Launchers**:
+  - Previously, generated launchers baked the `node` path discovered at creation time; if that path later disappeared (for example after changing Node version managers or removing `~/.local/bin/node`), `bili` silently failed to start on launch.
+  - Linux, macOS, and Windows launchers now validate the baked `NODE_BIN` at runtime and automatically fall back to `node` in `PATH` / standard system locations (or `process.execPath` on Windows).
+- **Tests & Documentation**:
+  - Added end-to-end regression test coverage in [`tests/launcher-service.test.mjs`](tests/launcher-service.test.mjs) verifying symlink-renamed Linux binaries, v2 → v3 watcher upgrade replacement, and runtime `NODE_BIN` fallback.
+
 ## [1.5.5] - 2026-12-25
 
 ### Fixed

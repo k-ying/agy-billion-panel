@@ -26,7 +26,9 @@ function Find-AntigravityExe {
 
   $candidates = @(
     (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\Antigravity.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Antigravity\Antigravity-app.exe"),
     (Join-Path $env:ProgramFiles "Antigravity\Antigravity.exe"),
+    (Join-Path $env:ProgramFiles "Antigravity\Antigravity-app.exe"),
     (Join-Path ${env:ProgramFiles(x86)} "Antigravity\Antigravity.exe"),
     (Join-Path $env:LOCALAPPDATA "Programs\Antigravity IDE\Antigravity.exe")
   )
@@ -125,10 +127,11 @@ $LauncherConfig = @{
 
 $MjsTemplate = @'
 import { execFileSync, spawn } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 const CFG = __LAUNCHER_CONFIG_JSON__;
+const runtimeNodeExe = (CFG.nodeExe && existsSync(CFG.nodeExe)) ? CFG.nodeExe : process.execPath;
 
 const hostForUrl = CFG.host === '::1' ? '[::1]' : CFG.host;
 const biliUrl = `http://${hostForUrl}:${CFG.port}`;
@@ -178,30 +181,44 @@ function readManagedBiliPid() {
   }
 }
 
-function isTargetProcessAlive() {
-  const exeName = basename(CFG.targetExe);
-  const exeLower = exeName.toLowerCase();
-  const bpid = readManagedBiliPid();
-  try {
-    const out = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${exeName}`, '/FO', 'CSV', '/NH'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 4000,
-    });
-    const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    for (const line of lines) {
-      const match = line.match(/^"([^"]+)","(\d+)"/);
-      if (!match) continue;
-      const img = match[1].toLowerCase();
-      const pid = Number(match[2]);
-      if (img !== exeLower) continue;
-      if (pid === process.pid || (bpid > 0 && pid === bpid)) continue;
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
+function getTargetExeNames() {
+  const names = new Set();
+  if (CFG.targetExe) {
+    names.add(basename(CFG.targetExe));
+    try {
+      const real = realpathSync(CFG.targetExe);
+      if (real) names.add(basename(real));
+    } catch {}
   }
+  return [...names].filter(Boolean);
+}
+
+function isTargetProcessAlive() {
+  const exeNames = getTargetExeNames();
+  const bpid = readManagedBiliPid();
+  for (const exeName of exeNames) {
+    const exeLower = exeName.toLowerCase();
+    try {
+      const out = execFileSync('tasklist', ['/FI', `IMAGENAME eq ${exeName}`, '/FO', 'CSV', '/NH'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 4000,
+      });
+      const lines = out.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (const line of lines) {
+        const match = line.match(/^"([^"]+)","(\d+)"/);
+        if (!match) continue;
+        const img = match[1].toLowerCase();
+        const pid = Number(match[2]);
+        if (img !== exeLower) continue;
+        if (pid === process.pid || (bpid > 0 && pid === bpid)) continue;
+        return true;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return false;
 }
 
 async function runWatcher() {
@@ -210,8 +227,16 @@ async function runWatcher() {
     if (isTargetProcessAlive()) break;
     await sleep(500);
   }
-  while (isTargetProcessAlive()) {
-    await sleep(3000);
+  let misses = 0;
+  while (true) {
+    if (isTargetProcessAlive()) {
+      misses = 0;
+      await sleep(3000);
+    } else {
+      misses += 1;
+      if (misses >= 2) break;
+      await sleep(1500);
+    }
   }
   let bpid = 0;
   try {
@@ -250,7 +275,7 @@ async function main() {
   if (entry && !(await probeHealth(800))) {
     const fd = openSync(CFG.stdoutPath, 'a');
     try {
-      const child = spawn(CFG.nodeExe, [entry, 'start', '--host', CFG.host, '--port', String(CFG.port)], {
+      const child = spawn(runtimeNodeExe, [entry, 'start', '--host', CFG.host, '--port', String(CFG.port)], {
         detached: true,
         stdio: ['ignore', fd, fd],
         windowsHide: true,
@@ -300,7 +325,7 @@ async function main() {
   } catch {}
 
   if (needWatcher) {
-    const watcher = spawn(CFG.nodeExe, [process.argv[1], '--watch'], {
+    const watcher = spawn(runtimeNodeExe, [process.argv[1], '--watch'], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,

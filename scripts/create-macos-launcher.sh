@@ -55,6 +55,15 @@ URL_HOST="${BILI_HOST}"
 if [[ "${URL_HOST}" == "::1" ]]; then
   URL_HOST="[::1]"
 fi
+BUNDLE_EXEC=""
+if [[ -f "${TARGET_APP}/Contents/Info.plist" ]]; then
+  BUNDLE_EXEC="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${TARGET_APP}/Contents/Info.plist" 2>/dev/null || true)"
+fi
+if [[ -z "${BUNDLE_EXEC}" ]]; then
+  BUNDLE_EXEC="Antigravity"
+fi
+TARGET_MACOS_DIR="${TARGET_APP}/Contents/MacOS/"
+TARGET_EXEC_BIN="${TARGET_MACOS_DIR}${BUNDLE_EXEC}"
 
 mkdir -p "${OUT_APP}/Contents/MacOS" "${OUT_APP}/Contents/Resources"
 
@@ -73,6 +82,14 @@ BILI_PID_FILE="\${BILI_STATE}/bili.pid"
 WATCHER_PID_FILE="\${BILI_STATE}/watcher.pid"
 
 unset ELECTRON_RUN_AS_NODE
+if [ ! -x "\$NODE_BIN" ]; then
+  for _cand in "\$(command -v node 2>/dev/null || true)" /opt/homebrew/bin/node /usr/local/bin/node /usr/bin/node "\${HOME}/.local/bin/node"; do
+    if [ -n "\$_cand" ] && [ -x "\$_cand" ]; then
+      NODE_BIN="\$_cand"
+      break
+    fi
+  done
+fi
 /bin/mkdir -p "\$BILI_SESSIONS" "\$BILI_STATE"
 
 if [ -x "\$BILI_BIN" ] || [ -f "\$BILI_BIN" ]; then
@@ -108,10 +125,10 @@ if [ -f "\$WATCHER_PID_FILE" ]; then
   if [ -n "\$OLD_WPID" ] && /bin/kill -0 "\$OLD_WPID" 2>/dev/null; then
     OLD_WCMD=\$(/bin/ps -p "\$OLD_WPID" -o args= 2>/dev/null || true)
     case "\$OLD_WCMD" in
-      *agy-bili-watcher-v2*)
+      *agy-bili-watcher-v3*)
         NEED_WATCHER=0
         ;;
-      *agy_alive*|*WATCHER_PID_FILE*)
+      *agy-bili-watcher*|*agy_alive*|*WATCHER_PID_FILE*)
         /bin/kill -TERM "\$OLD_WPID" 2>/dev/null || true
         ;;
     esac
@@ -123,13 +140,14 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
     BILI_PID_FILE="\$1"
     WATCHER_PID_FILE="\$2"
     TARGET_BIN="\$3"
+    TARGET_MACOS_DIR="\$4"
     echo \$\$ > "\$WATCHER_PID_FILE"
     agy_alive() {
       BPID_CUR=""
       if [ -f "\$BILI_PID_FILE" ]; then
         BPID_CUR=\$(/usr/bin/tr -dc '\''0-9'\'' < "\$BILI_PID_FILE" 2>/dev/null || true)
       fi
-      /bin/ps -Ao pid=,args= | /usr/bin/awk -v wpid="\$\$" -v bpid="\$BPID_CUR" -v target="\$TARGET_BIN" '\''
+      /bin/ps -Ao pid=,args= | /usr/bin/awk -v wpid="\$\$" -v bpid="\$BPID_CUR" -v target="\$TARGET_BIN" -v targetdir="\$TARGET_MACOS_DIR" '\''
         {
           pid = \$1
           if (pid == wpid || (bpid != "" && pid == bpid)) next
@@ -140,6 +158,9 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
           if (target != "" && index(cmd, target) == 1) {
             nextch = substr(cmd, length(target) + 1, 1)
             if (nextch == "" || nextch ~ /[ \t]/) { found = 1; exit }
+          }
+          if (targetdir != "" && index(cmd, targetdir) == 1) {
+            found = 1; exit
           }
         }
         END { exit !found }
@@ -153,8 +174,18 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
       /bin/sleep 0.5
       i=\$((i + 1))
     done
-    while agy_alive; do
-      /bin/sleep 3
+    miss=0
+    while true; do
+      if agy_alive; then
+        miss=0
+        /bin/sleep 3
+      else
+        miss=\$((miss + 1))
+        if [ "\$miss" -ge 2 ]; then
+          break
+        fi
+        /bin/sleep 1.5
+      fi
     done
     BPID=""
     if [ -f "\$BILI_PID_FILE" ]; then
@@ -180,7 +211,7 @@ if [ "\$NEED_WATCHER" -eq 1 ]; then
       esac
     fi
     /bin/rm -f "\$BILI_PID_FILE" "\$WATCHER_PID_FILE"
-  ' _ "\$BILI_PID_FILE" "\$WATCHER_PID_FILE" "${TARGET_APP}/Contents/MacOS/Antigravity" "agy-bili-watcher-v2" </dev/null >/dev/null 2>&1 &
+  ' _ "\$BILI_PID_FILE" "\$WATCHER_PID_FILE" "${TARGET_EXEC_BIN}" "${TARGET_MACOS_DIR}" "agy-bili-watcher-v3" </dev/null >/dev/null 2>&1 &
 fi
 EOF
 
@@ -210,7 +241,7 @@ cat > "${OUT_APP}/Contents/Info.plist" <<EOF
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.5.5</string>
+  <string>1.5.6</string>
   <key>LSUIElement</key>
   <true/>
 </dict>
